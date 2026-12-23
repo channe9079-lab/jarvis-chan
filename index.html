@@ -1,0 +1,1863 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#030914">
+<meta name="description" content="유료 API 없이 브라우저 내장 음성 엔진만으로 동작하는 무료 J.A.R.V.I.S. 스타일 음성 비서 HUD">
+<title>J.A.R.V.I.S. — 무료 음성 비서 HUD</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23030914' stroke='%2338e8ff' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='14' fill='none' stroke='%2338e8ff' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%237cf3ff'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg0:#030914; --bg1:#071426;
+    --cyan:#38e8ff; --cyan2:#00bfff; --mint:#34ffc2; --ice:#7cf3ff;
+    --amber:#ffc857; --danger:#ff5d73;
+    --txt:#dff7ff; --dim:#7fa6bd; --dim2:#517a97;
+    --mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Segoe UI", Roboto, sans-serif;
+  }
+  *,*::before,*::after{ box-sizing:border-box; }
+  html{ color-scheme: dark; -webkit-text-size-adjust:100%; background:var(--bg0); }
+  html,body{ margin:0; padding:0; }
+  body{
+    min-height:100vh; min-height:100dvh;
+    color:var(--txt); font-family:var(--sans); line-height:1.5;
+    background:
+      radial-gradient(1200px 700px at 50% 42%, rgba(0,120,180,.16), transparent 62%),
+      radial-gradient(900px 500px at 8% 8%, rgba(0,90,140,.12), transparent 55%),
+      linear-gradient(180deg, #071426 0%, #04101f 42%, #030914 100%);
+    background-attachment: fixed;
+    overflow-x:hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  body.modal-open{ overflow:hidden; }
+  button,input,select,textarea{ font:inherit; color:inherit; }
+  button{ cursor:pointer; }
+  [hidden]{ display:none !important; }
+  :focus-visible{ outline:2px solid rgba(56,232,255,.8); outline-offset:2px; }
+
+  .bg-grid{ position:fixed; inset:0; z-index:0; pointer-events:none;
+    background-image:
+      linear-gradient(rgba(56,232,255,.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56,232,255,.05) 1px, transparent 1px),
+      linear-gradient(rgba(56,232,255,.022) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56,232,255,.022) 1px, transparent 1px);
+    background-size:72px 72px, 72px 72px, 18px 18px, 18px 18px;
+    -webkit-mask-image: radial-gradient(ellipse 90% 80% at 50% 45%, #000 25%, rgba(0,0,0,.35) 65%, transparent 100%);
+    mask-image: radial-gradient(ellipse 90% 80% at 50% 45%, #000 25%, rgba(0,0,0,.35) 65%, transparent 100%);
+  }
+  .bg-vignette{ position:fixed; inset:0; z-index:0; pointer-events:none;
+    background:
+      radial-gradient(1100px 620px at 50% 40%, rgba(0,140,210,.15), transparent 62%),
+      radial-gradient(700px 480px at 100% 100%, rgba(0,90,160,.10), transparent 60%);
+  }
+  .bg-scan{ position:fixed; left:0; right:0; top:-25%; height:180px; z-index:1; pointer-events:none;
+    background:linear-gradient(180deg, transparent, rgba(56,232,255,.055) 45%, rgba(56,232,255,.09) 50%, rgba(56,232,255,.055) 55%, transparent);
+    animation: scanMove 11s linear infinite; mix-blend-mode: screen;
+  }
+  @keyframes scanMove{ from{ transform:translateY(0); } to{ transform:translateY(150vh); } }
+  @media (prefers-reduced-motion: reduce){ .bg-scan{ animation:none; opacity:0; } }
+
+  .hud-corner{ position:fixed; width:30px; height:30px; z-index:2; pointer-events:none; opacity:.75; }
+  .hud-corner.tl{ top:10px; left:10px; border-top:2px solid var(--cyan); border-left:2px solid var(--cyan); }
+  .hud-corner.tr{ top:10px; right:10px; border-top:2px solid var(--cyan); border-right:2px solid var(--cyan); }
+  .hud-corner.bl{ bottom:10px; left:10px; border-bottom:2px solid var(--cyan); border-left:2px solid var(--cyan); }
+  .hud-corner.br{ bottom:10px; right:10px; border-bottom:2px solid var(--cyan); border-right:2px solid var(--cyan); }
+
+  .page{ position:relative; z-index:3; width:100%; max-width:1520px; margin:0 auto;
+    padding: clamp(10px,1.6vw,18px) clamp(12px,2.2vw,28px) calc(130px + env(safe-area-inset-bottom)); }
+
+  /* ---------- top bar ---------- */
+  .topbar{ display:flex; align-items:center; justify-content:space-between; gap:12px; padding:2px 2px 12px; }
+  .brand{ display:flex; align-items:center; gap:10px; min-width:0; }
+  .brand-mark{ width:34px; height:34px; flex:none; color:var(--cyan); filter: drop-shadow(0 0 6px rgba(56,232,255,.55)); animation: slowSpin 18s linear infinite; }
+  @keyframes slowSpin{ to{ transform: rotate(360deg); } }
+  .brand-text{ min-width:0; }
+  .brand-name{ font-family:var(--mono); font-weight:700; letter-spacing:.22em; font-size:16px; color:#eafcff; text-shadow:0 0 12px rgba(56,232,255,.55); white-space:nowrap; }
+  .brand-sub{ font-family:var(--mono); font-size:9.5px; letter-spacing:.2em; color:var(--dim2); white-space:nowrap; }
+  .top-right{ display:flex; align-items:center; gap:8px; min-width:0; }
+  .clock-inline{ font-family:var(--mono); font-size:14px; color:#bfeeff; letter-spacing:.06em; white-space:nowrap; opacity:.9; font-variant-numeric: tabular-nums; }
+  .status-pill{ display:inline-flex; align-items:center; gap:6px; font-family:var(--mono); font-size:10px; letter-spacing:.16em; padding:5px 10px 5px 9px; border:1px solid rgba(56,232,255,.35); border-radius:999px; background:rgba(6,20,40,.65); color:#bfeeff; white-space:nowrap; }
+  .status-pill i{ width:7px; height:7px; border-radius:50%; background:var(--cyan); box-shadow:0 0 8px var(--cyan); animation: blink 2.4s ease-in-out infinite; }
+  body[data-state="listening"] .status-pill{ border-color:rgba(52,255,194,.6); color:#c9ffef; }
+  body[data-state="listening"] .status-pill i{ background:var(--mint); box-shadow:0 0 10px var(--mint); animation-duration:.7s; }
+  body[data-state="speaking"] .status-pill{ border-color:rgba(124,243,255,.7); color:#eafcff; }
+  body[data-state="speaking"] .status-pill i{ background:var(--ice); box-shadow:0 0 12px var(--ice); animation-duration:.5s; }
+  @keyframes blink{ 0%,100%{ opacity:1; } 50%{ opacity:.35; } }
+
+  .icon-btn{ width:38px; height:38px; flex:none; display:inline-grid; place-items:center; border-radius:10px; border:1px solid rgba(56,232,255,.32); background:rgba(6,20,40,.7); color:#9fe6ff; transition: background .2s, border-color .2s, transform .15s, box-shadow .2s; }
+  .icon-btn:hover{ background:rgba(14,42,72,.85); border-color:rgba(56,232,255,.65); box-shadow:0 0 14px rgba(56,232,255,.25); }
+  .icon-btn:active{ transform:scale(.94); }
+  .icon-btn.sm{ width:32px; height:32px; border-radius:8px; }
+
+  /* ---------- layout ---------- */
+  .layout{ display:grid; grid-template-columns:300px minmax(0,1fr) 330px; grid-template-areas:"left center right"; gap:clamp(12px,1.4vw,20px); align-items:start; }
+  .left{ grid-area:left; }
+  .center{ grid-area:center; min-width:0; }
+  .right{ grid-area:right; }
+  .side{ display:flex; flex-direction:column; gap:12px; min-width:0; }
+  @media (min-width: 961px){
+    .side{ position:sticky; top:12px; max-height:calc(100dvh - 128px); overflow-y:auto; overflow-x:hidden; padding-right:2px; scrollbar-width:thin; scrollbar-color:rgba(56,232,255,.3) transparent; }
+    .side::-webkit-scrollbar{ width:4px; }
+    .side::-webkit-scrollbar-thumb{ background:rgba(56,232,255,.3); border-radius:4px; }
+  }
+  @media (max-width: 1180px) and (min-width: 961px){
+    .layout{ grid-template-columns:262px minmax(0,1fr) 292px; }
+  }
+  @media (max-width: 960px){
+    .layout{ grid-template-columns:minmax(0,1fr); grid-template-areas:"center" "right" "left"; }
+  }
+
+  /* ---------- cards ---------- */
+  .card{
+    position:relative;
+    background: linear-gradient(155deg, rgba(10,28,52,.78) 0%, rgba(5,14,29,.66) 55%, rgba(4,11,24,.72) 100%);
+    border:1px solid rgba(56,232,255,.17);
+    border-radius:6px;
+    padding:12px 13px;
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    box-shadow: 0 12px 34px rgba(0,0,0,.32), inset 0 1px 0 rgba(120,230,255,.08), inset 0 0 36px rgba(0,140,210,.045);
+    min-width:0;
+  }
+  .card::before, .card::after{ content:""; position:absolute; width:10px; height:10px; pointer-events:none; opacity:.85; }
+  .card::before{ top:-1px; left:-1px; border-top:2px solid rgba(56,232,255,.85); border-left:2px solid rgba(56,232,255,.85); border-top-left-radius:6px; }
+  .card::after{ bottom:-1px; right:-1px; border-bottom:2px solid rgba(56,232,255,.85); border-right:2px solid rgba(56,232,255,.85); border-bottom-right-radius:6px; }
+  .card-h{ display:flex; align-items:center; gap:8px; margin-bottom:10px; min-width:0; }
+  .card-h .bar{ width:14px; height:2px; background:var(--cyan); box-shadow:0 0 8px var(--cyan); flex:none; }
+  .card-h h2{ margin:0; font-family:var(--mono); font-size:10.5px; font-weight:600; letter-spacing:.2em; color:#7fe4ff; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card-h .tag{ margin-left:auto; font-family:var(--mono); font-size:9px; letter-spacing:.1em; color:var(--dim2); border:1px solid rgba(56,232,255,.16); padding:2px 6px; border-radius:3px; white-space:nowrap; flex:none; }
+  .card-h .tag.live{ color:#8dffd9; border-color:rgba(52,255,194,.3); }
+
+  .kv{ display:grid; grid-template-columns:auto minmax(0,1fr); gap:7px 10px; margin:0; font-size:12px; }
+  .kv dt{ color:var(--dim); white-space:nowrap; }
+  .kv dd{ margin:0; text-align:right; color:#d9f6ff; font-family:var(--mono); font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .kv dd.ok{ color:#7fffd6; } .kv dd.warn{ color:var(--amber); } .kv dd.off{ color:var(--dim2); }
+
+  .clock-big{ font-family:var(--mono); font-size:clamp(30px,3.4vw,40px); font-weight:600; letter-spacing:.04em; color:#eafcff; line-height:1.1; text-shadow:0 0 18px rgba(56,232,255,.5); font-variant-numeric:tabular-nums; }
+  .clock-big small{ font-size:.45em; color:var(--cyan); margin-left:4px; letter-spacing:.1em; }
+  .clock-date{ margin-top:4px; color:var(--dim); font-size:12.5px; }
+
+  .wx-empty{ color:var(--dim); font-size:12.5px; line-height:1.55; }
+  .wx-empty span{ color:var(--dim2); font-size:11.5px; }
+  .wx-top{ display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+  .wx-place{ font-size:13px; color:#c9f2ff; font-weight:600; }
+  .wx-desc{ font-size:12px; color:var(--dim); font-family:var(--mono); }
+  .wx-temp{ font-family:var(--mono); font-size:38px; line-height:1.15; color:#f0fdff; text-shadow:0 0 16px rgba(56,232,255,.45); font-variant-numeric:tabular-nums; }
+  .wx-temp span{ font-size:15px; color:var(--cyan); margin-left:3px; }
+  .wx-grid{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-top:8px; }
+  .wx-grid div{ background:rgba(56,232,255,.05); border:1px solid rgba(56,232,255,.1); border-radius:4px; padding:5px 3px; text-align:center; min-width:0; }
+  .wx-grid em{ display:block; font-style:normal; font-size:9.5px; color:var(--dim2); white-space:nowrap; }
+  .wx-grid b{ display:block; font-family:var(--mono); font-size:12.5px; color:#d9f6ff; margin-top:1px; }
+  .wx-time{ margin-top:7px; font-size:10px; font-family:var(--mono); color:var(--dim2); letter-spacing:.04em; }
+
+  .timer-item{ border:1px solid rgba(52,255,194,.22); background:rgba(52,255,194,.05); border-radius:5px; padding:8px 9px; }
+  .timer-item + .timer-item{ margin-top:6px; }
+  .timer-top{ display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .timer-label{ font-size:12px; color:#c9ffef; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .timer-right{ display:inline-flex; align-items:baseline; gap:7px; flex:none; }
+  .timer-left{ font-family:var(--mono); font-size:16px; color:#eafff8; font-variant-numeric:tabular-nums; text-shadow:0 0 10px rgba(52,255,194,.4); }
+  .timer-cancel{ background:none; border:none; padding:0; color:var(--dim2); font-size:10px; text-decoration:underline; }
+  .timer-cancel:hover{ color:#ffd98a; }
+  .timer-bar{ height:3px; background:rgba(56,232,255,.12); border-radius:3px; margin-top:6px; overflow:hidden; }
+  .timer-bar i{ display:block; height:100%; width:100%; background:linear-gradient(90deg,#34ffc2,#7cf3ff); box-shadow:0 0 8px rgba(52,255,194,.7); }
+
+  .log-list{ list-style:none; margin:0; padding:0; max-height:190px; overflow-y:auto; display:flex; flex-direction:column; gap:7px; scrollbar-width:thin; scrollbar-color:rgba(56,232,255,.25) transparent; }
+  .log-item{ border-left:2px solid rgba(56,232,255,.4); padding:2px 0 2px 8px; }
+  .log-item.user{ border-left-color:rgba(255,200,87,.8); }
+  .log-meta{ display:flex; justify-content:space-between; gap:8px; font-family:var(--mono); font-size:9.5px; letter-spacing:.12em; color:var(--dim2); }
+  .log-item.user .log-meta span{ color:#ffd98a; }
+  .log-item p{ margin:2px 0 0; font-size:12px; color:#cfeefc; line-height:1.45; overflow-wrap:anywhere; }
+  .log-empty{ color:var(--dim2); font-size:12px; }
+
+  /* ---------- center ---------- */
+  .center{ display:flex; flex-direction:column; gap:12px; }
+  .core-stage{ display:flex; flex-direction:column; align-items:center; }
+  .core-wrap{ position:relative; width:100%; max-width:min(430px,76vw); aspect-ratio:1/1; margin:0 auto; }
+  #reactor{ display:block; width:100%; height:100%; cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent; border-radius:50%; }
+  #reactor:hover{ filter: drop-shadow(0 0 16px rgba(56,232,255,.3)); }
+  .state-line{ margin-top:2px; display:flex; align-items:center; gap:8px; font-family:var(--mono); font-size:12px; letter-spacing:.22em; color:#9fe9ff; }
+  .state-dot{ width:8px; height:8px; border-radius:50%; background:var(--cyan); box-shadow:0 0 10px var(--cyan); animation: blink 2.2s infinite; }
+  body[data-state="listening"] .state-line{ color:#8dffdb; }
+  body[data-state="listening"] .state-dot{ background:var(--mint); box-shadow:0 0 12px var(--mint); animation-duration:.6s; }
+  body[data-state="speaking"] .state-line{ color:#e6fbff; }
+  body[data-state="speaking"] .state-dot{ background:#fff; box-shadow:0 0 14px var(--ice); animation-duration:.45s; }
+  .state-sub{ min-height:20px; margin-top:2px; text-align:center; font-size:12.5px; color:var(--dim); padding:0 8px; overflow-wrap:anywhere; }
+
+  .chips{ display:flex; flex-wrap:wrap; justify-content:center; gap:7px; }
+  .chip{ appearance:none; border:1px solid rgba(56,232,255,.26); background:rgba(8,24,46,.62); color:#bfeeff; font-size:12px; padding:7px 12px; border-radius:999px; transition: all .18s ease; font-family:var(--sans); }
+  .chip:hover{ border-color:rgba(56,232,255,.7); background:rgba(14,44,76,.8); box-shadow:0 0 12px rgba(56,232,255,.22); color:#fff; }
+  .chip:active{ transform:scale(.96); }
+  .chip::before{ content:""; display:inline-block; width:5px; height:5px; border-radius:50%; background:var(--cyan); margin-right:6px; vertical-align:1px; box-shadow:0 0 6px var(--cyan); }
+
+  .response{ width:100%; padding:12px 14px; }
+  .response.flash{ animation: cardFlash .55s ease; }
+  @keyframes cardFlash{ 0%{ box-shadow:0 0 0 1px rgba(56,232,255,.75), 0 0 30px rgba(56,232,255,.3); } 100%{ box-shadow:0 12px 34px rgba(0,0,0,.32), inset 0 0 36px rgba(0,140,210,.045); } }
+  .resp-h{ display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; }
+  .resp-tag{ font-family:var(--mono); font-size:10px; letter-spacing:.22em; color:var(--cyan); display:inline-flex; align-items:center; gap:6px; }
+  .resp-tag::before{ content:""; width:5px; height:5px; background:var(--cyan); box-shadow:0 0 8px var(--cyan); transform:rotate(45deg); }
+  .resp-time{ font-family:var(--mono); font-size:10px; color:var(--dim2); letter-spacing:.08em; }
+  .resp-text{ margin:0; font-size:14px; line-height:1.65; color:#e3f6ff; overflow-wrap:anywhere; }
+  .resp-extra{ margin-top:10px; }
+  .resp-extra:empty{ display:none; }
+
+  .btn-link{ display:inline-flex; align-items:center; gap:7px; text-decoration:none; border:1px solid rgba(56,232,255,.5); background:rgba(10,36,64,.72); color:#eafcff; padding:9px 13px; border-radius:6px; font-size:13px; transition: all .18s; max-width:100%; overflow-wrap:anywhere; }
+  .btn-link:hover{ background:rgba(18,56,96,.9); box-shadow:0 0 16px rgba(56,232,255,.28); }
+  .help-list{ list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(185px,1fr)); gap:6px; }
+  .help-list li{ display:flex; flex-direction:column; gap:1px; padding:7px 9px; border:1px solid rgba(56,232,255,.14); background:rgba(56,232,255,.04); border-radius:4px; min-width:0; }
+  .help-list b{ font-size:12px; color:#9fe9ff; font-weight:600; }
+  .help-list span{ font-size:11px; color:var(--dim); }
+  .wx-pills{ display:flex; flex-wrap:wrap; gap:6px; }
+  .wx-pills span{ font-family:var(--mono); font-size:11px; padding:4px 8px; border:1px solid rgba(56,232,255,.18); border-radius:999px; background:rgba(56,232,255,.05); color:#bfeeff; }
+
+  /* ---------- todos ---------- */
+  .todo-add{ display:flex; gap:6px; margin-bottom:8px; }
+  .todo-add input{ flex:1; min-width:0; background:rgba(3,12,26,.75); border:1px solid rgba(56,232,255,.22); border-radius:6px; padding:8px 10px; font-size:13px; color:#e3f6ff; outline:none; }
+  .todo-add input::placeholder{ color:var(--dim2); }
+  .todo-add input:focus{ border-color:rgba(56,232,255,.65); box-shadow:0 0 0 3px rgba(56,232,255,.1); }
+  .todo-add button{ flex:none; width:36px; border-radius:6px; border:1px solid rgba(56,232,255,.4); background:rgba(14,44,76,.75); color:#dff7ff; font-size:20px; line-height:1; display:grid; place-items:center; transition: all .18s; padding:0; }
+  .todo-add button:hover{ background:rgba(22,66,110,.9); box-shadow:0 0 12px rgba(56,232,255,.3); }
+  .todo-list{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+  .todo-item{ display:flex; align-items:center; gap:8px; padding:8px 8px 8px 9px; border:1px solid rgba(56,232,255,.12); background:rgba(56,232,255,.035); border-radius:5px; transition: border-color .18s, background .18s; min-width:0; }
+  .todo-item:hover{ border-color:rgba(56,232,255,.28); }
+  .todo-check{ flex:none; width:20px; height:20px; border-radius:5px; border:1.5px solid rgba(56,232,255,.55); background:transparent; display:grid; place-items:center; padding:0; color:#04101f; transition: all .15s; }
+  .todo-check svg{ width:12px; height:12px; opacity:0; transform:scale(.6); transition: all .15s; }
+  .todo-item.done .todo-check{ background:var(--mint); border-color:var(--mint); box-shadow:0 0 10px rgba(52,255,194,.5); }
+  .todo-item.done .todo-check svg{ opacity:1; transform:scale(1); }
+  .todo-text{ flex:1; min-width:0; font-size:13px; color:#dcf4ff; overflow-wrap:anywhere; line-height:1.4; }
+  .todo-item.done .todo-text{ color:var(--dim2); text-decoration:line-through; text-decoration-color:rgba(124,243,255,.4); }
+  .todo-del{ flex:none; width:24px; height:24px; border-radius:5px; border:none; background:transparent; color:var(--dim2); display:grid; place-items:center; transition: all .15s; padding:0; }
+  .todo-del:hover{ color:#ff8a9b; background:rgba(255,93,115,.1); }
+  .todo-empty{ padding:10px 4px; font-size:12px; color:var(--dim2); }
+  .todo-foot{ margin-top:8px; display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:10.5px; color:var(--dim2); font-family:var(--mono); letter-spacing:.04em; }
+
+  .memo-area{ width:100%; resize:vertical; min-height:92px; background:rgba(3,12,26,.75); border:1px solid rgba(56,232,255,.22); border-radius:6px; padding:9px 10px; font-size:13px; line-height:1.55; color:#e3f6ff; outline:none; font-family:var(--sans); }
+  .memo-area::placeholder{ color:var(--dim2); }
+  .memo-area:focus{ border-color:rgba(56,232,255,.65); box-shadow:0 0 0 3px rgba(56,232,255,.1); }
+  .memo-foot{ margin-top:6px; display:flex; justify-content:space-between; gap:8px; font-size:10.5px; color:var(--dim2); }
+  .memo-saved{ color:#7fffd6; opacity:0; transition: opacity .3s; white-space:nowrap; }
+  .memo-saved.show{ opacity:1; }
+
+  .tip{ font-size:11.5px; color:var(--dim); line-height:1.65; }
+  .tip b{ color:#9fe9ff; font-weight:600; font-family:var(--mono); letter-spacing:.08em; }
+
+  /* ---------- console ---------- */
+  .console{ position:fixed; left:0; right:0; bottom:0; z-index:30; padding:10px clamp(10px,2vw,24px) calc(10px + env(safe-area-inset-bottom)); background:linear-gradient(180deg, rgba(3,9,20,0) 0%, rgba(3,9,20,.82) 34%, rgba(3,9,20,.97) 100%); pointer-events:none; }
+  .console > *{ pointer-events:auto; }
+  .console-inner{ max-width:860px; margin:0 auto; }
+  .cmd-form{ display:flex; align-items:center; gap:8px; }
+  .mic-btn{ width:50px; height:50px; flex:none; border-radius:50%; border:1px solid rgba(56,232,255,.55); background:radial-gradient(circle at 35% 30%, rgba(56,232,255,.28), rgba(6,22,44,.9) 70%); color:#dffbff; display:grid; place-items:center; transition: all .2s; box-shadow:0 0 0 4px rgba(56,232,255,.07), 0 6px 22px rgba(0,0,0,.45); padding:0; }
+  .mic-btn svg{ width:22px; height:22px; }
+  .mic-btn:hover{ border-color:#7cf3ff; box-shadow:0 0 0 5px rgba(56,232,255,.12), 0 0 22px rgba(56,232,255,.35); }
+  .mic-btn:active{ transform:scale(.94); }
+  .mic-btn.listening{ border-color:var(--mint); color:#062018; background:radial-gradient(circle at 35% 30%, #c9ffec, #34ffc2 65%); box-shadow:0 0 0 5px rgba(52,255,194,.16), 0 0 26px rgba(52,255,194,.55); animation: micPulse 1s ease-in-out infinite; }
+  .mic-btn.speaking{ border-color:#7cf3ff; box-shadow:0 0 0 5px rgba(124,243,255,.14), 0 0 24px rgba(124,243,255,.45); }
+  .mic-btn.unsupported{ opacity:.55; }
+  @keyframes micPulse{ 0%,100%{ box-shadow:0 0 0 4px rgba(52,255,194,.18), 0 0 22px rgba(52,255,194,.5); } 50%{ box-shadow:0 0 0 10px rgba(52,255,194,.06), 0 0 34px rgba(52,255,194,.75); } }
+  .cmd-field{ flex:1; min-width:0; display:flex; align-items:center; gap:8px; background:rgba(4,14,30,.86); border:1px solid rgba(56,232,255,.3); border-radius:12px; padding:0 6px 0 14px; height:50px; -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); transition:border-color .18s, box-shadow .18s; }
+  .cmd-field:focus-within{ border-color:rgba(56,232,255,.75); box-shadow:0 0 0 3px rgba(56,232,255,.1), 0 0 22px rgba(56,232,255,.16); }
+  .cmd-prompt{ font-family:var(--mono); font-size:12px; color:var(--cyan); letter-spacing:.05em; user-select:none; -webkit-user-select:none; }
+  #cmdInput{ flex:1; min-width:0; background:none; border:none; outline:none; color:#eafcff; font-size:14px; height:100%; padding:0; }
+  #cmdInput::placeholder{ color:var(--dim2); }
+  .cmd-send{ flex:none; height:36px; padding:0 14px; border-radius:8px; border:1px solid rgba(56,232,255,.45); background:linear-gradient(180deg, rgba(24,84,134,.85), rgba(10,42,74,.9)); color:#eafcff; font-size:12.5px; letter-spacing:.03em; display:inline-flex; align-items:center; gap:5px; transition: all .18s; }
+  .cmd-send:hover{ border-color:#7cf3ff; box-shadow:0 0 14px rgba(56,232,255,.3); }
+  .cmd-send svg{ width:14px; height:14px; }
+
+  .notice{ max-width:860px; margin:0 auto 8px; font-size:12px; color:#ffe0a3; background:rgba(60,40,6,.86); border:1px solid rgba(255,200,87,.38); padding:8px 12px; border-radius:8px; display:flex; justify-content:space-between; gap:10px; align-items:center; line-height:1.5; }
+  .notice button{ background:none; border:none; color:#ffd98a; font-size:12px; text-decoration:underline; white-space:nowrap; padding:2px 2px; }
+
+  .toast{ position:fixed; left:50%; bottom:calc(92px + env(safe-area-inset-bottom)); transform:translate(-50%, 10px); z-index:40; background:rgba(6,22,44,.95); border:1px solid rgba(56,232,255,.45); color:#dff7ff; font-size:12.5px; padding:9px 14px; border-radius:999px; box-shadow:0 8px 26px rgba(0,0,0,.45), 0 0 18px rgba(56,232,255,.18); opacity:0; pointer-events:none; transition: opacity .22s, transform .22s; max-width:calc(100vw - 32px); text-align:center; overflow-wrap:anywhere; }
+  .toast.show{ opacity:1; transform:translate(-50%, 0); }
+
+  /* ---------- modal ---------- */
+  .modal-backdrop{ position:fixed; inset:0; z-index:60; background:rgba(2,7,16,.72); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; padding:16px calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); overflow-y:auto; }
+  .modal{ width:100%; max-width:520px; max-height:calc(100dvh - 32px); overflow-y:auto; padding:16px 16px 14px; background:linear-gradient(160deg, rgba(10,30,56,.97), rgba(4,13,28,.97)); border:1px solid rgba(56,232,255,.3); border-radius:10px; box-shadow:0 24px 80px rgba(0,0,0,.6), 0 0 40px rgba(56,232,255,.12); }
+  .modal-h{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px; }
+  .modal-h h2{ margin:0; font-family:var(--mono); font-size:14px; letter-spacing:.16em; color:#eafcff; display:flex; align-items:baseline; gap:8px; }
+  .modal-h h2 span{ font-size:10px; color:var(--dim2); letter-spacing:.2em; }
+  .modal-body{ display:flex; flex-direction:column; gap:12px; }
+  .field{ display:flex; flex-direction:column; gap:6px; min-width:0; }
+  .field > span{ font-size:12px; color:#9fe9ff; display:flex; justify-content:space-between; align-items:baseline; letter-spacing:.02em; }
+  .field > span b{ font-family:var(--mono); font-weight:500; color:var(--cyan); font-size:12px; }
+  .field input[type="text"], .field select{ width:100%; background:rgba(3,12,26,.85); border:1px solid rgba(56,232,255,.25); border-radius:6px; padding:9px 10px; color:#eafcff; font-size:13px; outline:none; }
+  .field input[type="text"]:focus, .field select:focus{ border-color:rgba(56,232,255,.7); box-shadow:0 0 0 3px rgba(56,232,255,.1); }
+  .field select option, .field select optgroup{ background:#071426; color:#eafcff; }
+  .field em{ font-style:normal; font-size:11px; color:var(--dim2); line-height:1.5; }
+  .field input[type="range"]{ width:100%; accent-color:var(--cyan); height:22px; }
+  .field-row{ display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:start; }
+  .check{ display:flex; align-items:center; gap:8px; font-size:12.5px; color:#cfeefc; padding-top:22px; min-width:0; line-height:1.4; }
+  .check input{ width:16px; height:16px; accent-color:var(--mint); flex:none; }
+  .modal-actions{ display:flex; gap:8px; justify-content:flex-end; margin-top:2px; }
+  .btn{ appearance:none; border:1px solid rgba(56,232,255,.5); background:linear-gradient(180deg, rgba(23,84,134,.9), rgba(9,38,70,.92)); color:#eafcff; padding:10px 16px; border-radius:7px; font-size:13px; transition: all .18s; }
+  .btn:hover{ box-shadow:0 0 14px rgba(56,232,255,.3); border-color:#7cf3ff; }
+  .btn.ghost{ background:rgba(56,232,255,.06); border-color:rgba(56,232,255,.28); }
+  .modal-note{ margin:2px 0 0; font-size:11px; color:var(--dim2); line-height:1.55; border-top:1px dashed rgba(56,232,255,.16); padding-top:10px; }
+
+  @media (max-width: 960px){
+    .page{ padding-bottom:calc(136px + env(safe-area-inset-bottom)); }
+    .core-wrap{ max-width:min(400px,76vw); }
+  }
+  @media (max-width: 520px){
+    .brand-sub{ display:none; }
+    .clock-inline{ display:none; }
+    .status-pill{ padding:5px 8px; font-size:9px; letter-spacing:.1em; }
+    .card{ padding:11px 11px; }
+    .field-row{ grid-template-columns:1fr; }
+    .check{ padding-top:0; }
+    .resp-text{ font-size:13.5px; }
+    .wx-temp{ font-size:34px; }
+    .console{ padding-top:8px; }
+    .mic-btn{ width:46px; height:46px; }
+    .cmd-field{ height:46px; border-radius:11px; padding-left:12px; }
+    .cmd-send span{ display:none; }
+    .cmd-send{ padding:0 10px; }
+    .cmd-prompt{ display:none; }
+    .chips{ gap:6px; }
+    .chip{ padding:6px 10px; font-size:11.5px; }
+    .hud-corner{ width:22px; height:22px; }
+    .toast{ bottom:calc(88px + env(safe-area-inset-bottom)); }
+  }
+</style>
+</head>
+<body data-state="idle">
+
+<div class="bg-grid" aria-hidden="true"></div>
+<div class="bg-vignette" aria-hidden="true"></div>
+<div class="bg-scan" aria-hidden="true"></div>
+<span class="hud-corner tl" aria-hidden="true"></span>
+<span class="hud-corner tr" aria-hidden="true"></span>
+<span class="hud-corner bl" aria-hidden="true"></span>
+<span class="hud-corner br" aria-hidden="true"></span>
+
+<div class="page">
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <circle cx="24" cy="24" r="21" stroke="currentColor" stroke-width="2.2" stroke-dasharray="5 4"/>
+        <circle cx="24" cy="24" r="15" stroke="currentColor" stroke-width="2.4"/>
+        <circle cx="24" cy="24" r="8" stroke="currentColor" stroke-width="2.4" opacity=".8"/>
+        <circle cx="24" cy="24" r="3.4" fill="currentColor"/>
+        <path d="M24 3v6M24 39v6M3 24h6M39 24h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <div class="brand-text">
+        <div class="brand-name">J.A.R.V.I.S.</div>
+        <div class="brand-sub">FREE VOICE ASSISTANT · HUD</div>
+      </div>
+    </div>
+    <div class="top-right">
+      <span class="clock-inline" id="topClock" aria-hidden="true">--:--:--</span>
+      <span class="status-pill" id="statusPill"><i></i><span id="statusPillText">STANDBY</span></span>
+      <button class="icon-btn" id="btnSettings" type="button" aria-label="설정 열기" title="설정">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3.2"/>
+          <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 0 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 0 1 0-4h.09A1.7 1.7 0 0 0 4.65 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.08C9.72 4.28 10.12 3.7 10.12 3V3a2 2 0 0 1 4 0v.09c0 .68.4 1.3 1.03 1.56.63.27 1.36.13 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.08c.26.62.88 1.03 1.56 1.03H21a2 2 0 0 1 0 4h-.09c-.68 0-1.3.4-1.51 1.03z"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- LEFT · 정보 패널 -->
+    <aside class="side left" aria-label="정보 패널">
+      <section class="card" aria-labelledby="hStatus">
+        <div class="card-h"><span class="bar"></span><h2 id="hStatus">SYSTEM STATUS</h2><span class="tag live">시스템</span></div>
+        <dl class="kv">
+          <dt>상태</dt><dd id="sysState">STANDBY</dd>
+          <dt>음성 인식 (STT)</dt><dd id="sysStt">—</dd>
+          <dt>음성 출력 (TTS)</dt><dd id="sysTts">—</dd>
+          <dt>음성 엔진</dt><dd id="sysVoices">—</dd>
+          <dt>기본 도시</dt><dd id="sysCity">서울</dd>
+          <dt>현재 위치</dt><dd id="sysGeo">꺼짐</dd>
+        </dl>
+      </section>
+
+      <section class="card" aria-labelledby="hClock">
+        <div class="card-h"><span class="bar"></span><h2 id="hClock">LOCAL TIME</h2><span class="tag">시각</span></div>
+        <div class="clock-big" id="bigClock">--:--<small>--</small></div>
+        <div class="clock-date" id="bigDate">—</div>
+      </section>
+
+      <section class="card" aria-labelledby="hWeather">
+        <div class="card-h"><span class="bar"></span><h2 id="hWeather">WEATHER</h2><span class="tag">날씨 · 무료</span></div>
+        <div id="weatherWidget"><div class="wx-empty">아직 조회하지 않았습니다.<br><span>“날씨”라고 말하거나 아래 버튼을 눌러 보세요.</span></div></div>
+      </section>
+
+      <section class="card" aria-labelledby="hTimers">
+        <div class="card-h"><span class="bar"></span><h2 id="hTimers">TIMERS</h2><span class="tag">타이머</span></div>
+        <div id="timerList"><div class="wx-empty">활성 타이머가 없습니다.<br><span>“타이머 5분”처럼 말해 보세요.</span></div></div>
+      </section>
+
+      <section class="card" aria-labelledby="hLog">
+        <div class="card-h"><span class="bar"></span><h2 id="hLog">CONVERSATION LOG</h2><span class="tag">로그</span></div>
+        <ul class="log-list" id="logList" aria-live="polite"></ul>
+      </section>
+    </aside>
+
+    <!-- CENTER · 아크 리액터 -->
+    <section class="center" aria-label="아크 리액터 코어">
+      <div class="core-stage">
+        <div class="core-wrap">
+          <canvas id="reactor" role="button" tabindex="0" aria-label="아크 리액터 코어: 탭하면 음성 명령 듣기 시작, 말하는 중에는 탭하면 중지"></canvas>
+        </div>
+        <div class="state-line"><span class="state-dot" aria-hidden="true"></span><span id="stateLabel">대기 중</span></div>
+        <div class="state-sub" id="stateSub">코어를 탭하거나 마이크 버튼을 누르면 음성 명령을 듣습니다</div>
+      </div>
+
+      <div class="chips" id="quickChips" role="group" aria-label="빠른 명령">
+        <button class="chip" type="button" data-cmd="브리핑">브리핑</button>
+        <button class="chip" type="button" data-cmd="날씨">날씨</button>
+        <button class="chip" type="button" data-cmd="시간">시간</button>
+        <button class="chip" type="button" data-cmd="할 일">할 일</button>
+        <button class="chip" type="button" data-cmd="타이머 5분">타이머 5분</button>
+        <button class="chip" type="button" data-cmd="도움말">도움말</button>
+      </div>
+
+      <section class="card response" id="responseCard" aria-live="polite" aria-label="J.A.R.V.I.S. 응답">
+        <div class="resp-h"><span class="resp-tag">J.A.R.V.I.S.</span><span class="resp-time" id="respTime">--:--</span></div>
+        <p class="resp-text" id="respText">안녕하세요, 사용자님. 무엇을 도와드릴까요?</p>
+        <div class="resp-extra" id="respExtra" hidden></div>
+      </section>
+    </section>
+
+    <!-- RIGHT · 할 일 & 브리핑 패널 -->
+    <aside class="side right" aria-label="할 일 및 브리핑 패널">
+      <section class="card" aria-labelledby="hTodo">
+        <div class="card-h"><span class="bar"></span><h2 id="hTodo">TO-DO LIST</h2><span class="tag" id="todoCount">0/0</span></div>
+        <form class="todo-add" id="todoForm" autocomplete="off">
+          <input id="todoInput" type="text" maxlength="80" placeholder="새 할 일을 입력하세요" aria-label="새 할 일">
+          <button type="submit" aria-label="할 일 추가" title="추가">+</button>
+        </form>
+        <ul class="todo-list" id="todoList"></ul>
+        <div class="todo-foot"><span id="todoSummary">남은 할 일 0개</span><span>localStorage</span></div>
+      </section>
+
+      <section class="card" aria-labelledby="hMemo">
+        <div class="card-h"><span class="bar"></span><h2 id="hMemo">BRIEFING MEMO</h2><span class="tag">브리핑 메모</span></div>
+        <textarea class="memo-area" id="memoInput" rows="4" maxlength="500" placeholder="아침 인사말이나 브리핑에 함께 읽을 메모를 적어 주세요. (예: 오늘도 좋은 하루 시작!)" aria-label="브리핑 메모"></textarea>
+        <div class="memo-foot"><span>“브리핑” 실행 시 함께 읽어 드립니다</span><span class="memo-saved" id="memoSaved">저장됨 ✓</span></div>
+      </section>
+
+      <section class="card tip" aria-label="사용 팁">
+        <b>TIP</b> · 코어를 탭하면 바로 듣기 시작, 말하는 중 코어를 탭하면 즉시 중지합니다.<br>
+        <b>FREE</b> · 유료 API 키 없이 브라우저 내장 음성 엔진과 무료 날씨 API만 사용합니다. 데이터는 이 기기에만 저장됩니다.
+      </section>
+    </aside>
+  </main>
+</div>
+
+<!-- CONSOLE -->
+<div class="console" id="console">
+  <div class="notice" id="sttNote" role="status" hidden>
+    <span id="sttNoteText"></span>
+    <button type="button" id="btnCloseNote">닫기</button>
+  </div>
+  <div class="console-inner">
+    <form class="cmd-form" id="cmdForm" autocomplete="off">
+      <button class="mic-btn" id="micBtn" type="button" aria-label="음성 명령 듣기 시작" title="음성 명령 (탭)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 1.8a3 3 0 0 0-3 3v7.4a3 3 0 0 0 6 0V4.8a3 3 0 0 0-3-3z"/>
+          <path d="M19 10.2v1.8a7 7 0 0 1-14 0v-1.8"/>
+          <line x1="12" y1="19" x2="12" y2="22.2"/>
+          <line x1="8.2" y1="22.2" x2="15.8" y2="22.2"/>
+        </svg>
+      </button>
+      <div class="cmd-field">
+        <span class="cmd-prompt" aria-hidden="true">&gt;_</span>
+        <input id="cmdInput" type="text" maxlength="200" placeholder="명령을 입력하세요 · 예: 브리핑, 날씨, 할 일 추가 우유 사기" aria-label="텍스트 명령 입력">
+        <button class="cmd-send" type="submit" aria-label="명령 전송">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          <span>전송</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- SETTINGS MODAL -->
+<div class="modal-backdrop" id="settingsModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-h">
+      <h2 id="settingsTitle">설정 <span>SETTINGS</span></h2>
+      <button class="icon-btn sm" id="btnCloseSettings" type="button" aria-label="설정 닫기" title="닫기">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <label class="field">
+        <span>호칭 (닉네임)</span>
+        <input id="setNickname" type="text" maxlength="20" placeholder="사용자님" autocomplete="off" spellcheck="false">
+        <em>비워 두면 ‘사용자님’으로 부릅니다. 입력한 값은 이 기기에만 저장됩니다.</em>
+      </label>
+      <div class="field-row">
+        <label class="field">
+          <span>기본 날씨 도시</span>
+          <select id="setCity">
+            <option value="서울">서울</option>
+            <option value="부산">부산</option>
+            <option value="도쿄">도쿄</option>
+            <option value="후쿠오카">후쿠오카</option>
+          </select>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="setGeo">
+          <span>현재 위치 우선 사용 (권한 허용 시)</span>
+        </label>
+      </div>
+      <label class="field">
+        <span>음성 (Voice)</span>
+        <select id="setVoice">
+          <option value="">자동 (한국어 음성 우선)</option>
+        </select>
+        <em id="voiceNote">음성 목록을 불러오는 중…</em>
+      </label>
+      <div class="field-row">
+        <label class="field">
+          <span>말하기 속도 <b id="rateVal">1.00</b></span>
+          <input type="range" id="setRate" min="0.8" max="1.5" step="0.05" value="1">
+        </label>
+        <label class="field">
+          <span>말하기 톤 (피치) <b id="pitchVal">1.00</b></span>
+          <input type="range" id="setPitch" min="0.5" max="1.5" step="0.05" value="1">
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button class="btn ghost" id="btnTestVoice" type="button">테스트 발화</button>
+        <button class="btn" id="btnDoneSettings" type="button">완료</button>
+      </div>
+      <p class="modal-note">전체 무료 · 브라우저 내장 음성 엔진 · 데이터는 내 기기(localStorage)에만 저장</p>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- diagnostics (in-page only) ---------- */
+  window.__jarvisErrors = [];
+  window.addEventListener('error', function (e) { try { window.__jarvisErrors.push(String((e && e.message) || (e && e.error) || 'error')); } catch (_) {} });
+  window.addEventListener('unhandledrejection', function (e) { try { window.__jarvisErrors.push(String(e && e.reason)); } catch (_) {} });
+
+  /* ---------- helpers ---------- */
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+  function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function loadJSON(key, fallback) {
+    try {
+      var raw = localStorage.getItem(key);
+      if (raw === null) return fallback;
+      var val = JSON.parse(raw);
+      return (val === null || val === undefined) ? fallback : val;
+    } catch (_) { return fallback; }
+  }
+  function saveJSON(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) {} }
+  function saveText(key, value) { try { localStorage.setItem(key, value); } catch (_) {} }
+  function loadText(key, fallback) {
+    try { var v = localStorage.getItem(key); return v === null ? fallback : v; } catch (_) { return fallback; }
+  }
+
+  /* ---------- constants ---------- */
+  var STORE = { settings: 'jarvis.settings.v1', todos: 'jarvis.todos.v1', memo: 'jarvis.memo.v1' };
+  var DEFAULT_SETTINGS = { nickname: '', city: '서울', geo: true, voiceURI: '', rate: 1, pitch: 1 };
+  var CITIES = {
+    '서울': { name: '서울', lat: 37.5665, lon: 126.978, tz: 'Asia/Seoul' },
+    '부산': { name: '부산', lat: 35.1796, lon: 129.0756, tz: 'Asia/Seoul' },
+    '도쿄': { name: '도쿄', lat: 35.6762, lon: 139.6503, tz: 'Asia/Tokyo' },
+    '후쿠오카': { name: '후쿠오카', lat: 33.5902, lon: 130.4017, tz: 'Asia/Tokyo' }
+  };
+  var WMO = {
+    0: '맑음', 1: '대체로 맑음', 2: '구름 조금', 3: '흐림', 45: '안개', 48: '안개',
+    51: '약한 이슬비', 53: '이슬비', 55: '강한 이슬비', 56: '어는 이슬비', 57: '어는 이슬비',
+    61: '약한 비', 63: '비', 65: '강한 비', 66: '어는 비', 67: '어는 비',
+    71: '약한 눈', 73: '눈', 75: '강한 눈', 77: '눈', 80: '약한 소나기', 81: '소나기', 82: '강한 소나기',
+    85: '눈 소나기', 86: '눈 소나기', 95: '뇌우', 96: '뇌우·우박', 99: '뇌우·우박'
+  };
+  var DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+  /* ---------- settings ---------- */
+  var settings = Object.assign({}, DEFAULT_SETTINGS, loadJSON(STORE.settings, {}));
+  if (!CITIES[settings.city]) settings.city = '서울';
+  settings.rate = clamp(Number(settings.rate) || 1, 0.8, 1.5);
+  settings.pitch = clamp(Number(settings.pitch) || 1, 0.5, 1.5);
+  settings.geo = !!settings.geo;
+  if (typeof settings.nickname !== 'string') settings.nickname = '';
+  if (typeof settings.voiceURI !== 'string') settings.voiceURI = '';
+  function saveSettings() { saveJSON(STORE.settings, settings); }
+  function address() {
+    var n = String(settings.nickname || '').trim();
+    if (!n) return '사용자님';
+    return /님$/.test(n) ? n : n + '님';
+  }
+
+  /* ---------- element refs ---------- */
+  var $body = document.body;
+  var reactor = $('#reactor');
+  var stateLabel = $('#stateLabel');
+  var stateSub = $('#stateSub');
+  var statusPillText = $('#statusPillText');
+  var topClock = $('#topClock');
+  var bigClock = $('#bigClock');
+  var bigDate = $('#bigDate');
+  var sysState = $('#sysState');
+  var sysStt = $('#sysStt');
+  var sysTts = $('#sysTts');
+  var sysVoices = $('#sysVoices');
+  var sysCity = $('#sysCity');
+  var sysGeo = $('#sysGeo');
+  var weatherWidget = $('#weatherWidget');
+  var timerList = $('#timerList');
+  var logList = $('#logList');
+  var responseCard = $('#responseCard');
+  var respTime = $('#respTime');
+  var respText = $('#respText');
+  var respExtra = $('#respExtra');
+  var quickChips = $('#quickChips');
+  var todoForm = $('#todoForm');
+  var todoInput = $('#todoInput');
+  var todoListEl = $('#todoList');
+  var todoCountEl = $('#todoCount');
+  var todoSummaryEl = $('#todoSummary');
+  var memoInput = $('#memoInput');
+  var memoSaved = $('#memoSaved');
+  var micBtn = $('#micBtn');
+  var cmdForm = $('#cmdForm');
+  var cmdInput = $('#cmdInput');
+  var sttNote = $('#sttNote');
+  var sttNoteText = $('#sttNoteText');
+  var btnCloseNote = $('#btnCloseNote');
+  var toastEl = $('#toast');
+  var btnSettings = $('#btnSettings');
+  var settingsModal = $('#settingsModal');
+  var btnCloseSettings = $('#btnCloseSettings');
+  var btnDoneSettings = $('#btnDoneSettings');
+  var btnTestVoice = $('#btnTestVoice');
+  var setNickname = $('#setNickname');
+  var setCity = $('#setCity');
+  var setGeo = $('#setGeo');
+  var setVoice = $('#setVoice');
+  var setRate = $('#setRate');
+  var setPitch = $('#setPitch');
+  var rateVal = $('#rateVal');
+  var pitchVal = $('#pitchVal');
+  var voiceNote = $('#voiceNote');
+
+  /* ---------- time ---------- */
+  function fmtClock(d) { return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds()); }
+  function fmtHM(d) { return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+  function dateText(d) { return d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + DAYS[d.getDay()] + '요일'; }
+  function timeSpeech(d) {
+    var h = d.getHours();
+    var ampm = h < 12 ? '오전' : '오후';
+    var h12 = h % 12; if (h12 === 0) h12 = 12;
+    return ampm + ' ' + h12 + '시 ' + d.getMinutes() + '분';
+  }
+  function greetingWord(d) {
+    var h = d.getHours();
+    if (h >= 5 && h < 12) return '좋은 아침입니다';
+    if (h >= 12 && h < 18) return '좋은 오후입니다';
+    if (h >= 18 && h < 23) return '좋은 저녁입니다';
+    return '늦은 밤이네요';
+  }
+  function tickClock() {
+    var d = new Date();
+    topClock.textContent = fmtClock(d);
+    bigClock.innerHTML = pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + '<small>' + pad2(d.getSeconds()) + '</small>';
+    bigDate.textContent = dateText(d);
+  }
+  tickClock();
+  setInterval(tickClock, 1000);
+
+  /* ---------- state ---------- */
+  var STATE_META = {
+    idle: { pill: 'STANDBY', label: '대기 중', sub: '코어를 탭하거나 마이크 버튼을 누르면 음성 명령을 듣습니다' },
+    listening: { pill: 'LISTENING', label: '듣는 중…', sub: '명령을 말씀해 주세요…' },
+    speaking: { pill: 'SPEAKING', label: '말하는 중…', sub: '코어를 탭하면 즉시 음성 출력을 멈춥니다' }
+  };
+  var appState = 'idle';
+  function setState(next) {
+    if (!STATE_META[next]) next = 'idle';
+    if (appState === next) return;
+    appState = next;
+    $body.dataset.state = next;
+    var m = STATE_META[next];
+    statusPillText.textContent = m.pill;
+    sysState.textContent = m.pill;
+    stateLabel.textContent = m.label;
+    stateSub.textContent = m.sub;
+    micBtn.classList.toggle('listening', next === 'listening');
+    micBtn.classList.toggle('speaking', next === 'speaking');
+    micBtn.setAttribute('aria-label', next === 'listening' ? '음성 듣기 중지' : next === 'speaking' ? '음성 출력 중지' : '음성 명령 듣기 시작');
+  }
+
+  /* ---------- toast / notice ---------- */
+  var toastTimer = 0;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 1900);
+  }
+  var noteTimer = 0;
+  function showNotice(msg, sticky) {
+    sttNoteText.textContent = msg;
+    sttNote.hidden = false;
+    clearTimeout(noteTimer);
+    if (!sticky) noteTimer = setTimeout(hideNotice, 6000);
+  }
+  function hideNotice() { sttNote.hidden = true; clearTimeout(noteTimer); }
+  btnCloseNote.addEventListener('click', hideNotice);
+
+  /* ---------- speech synthesis (TTS) ---------- */
+  var ttsSupported = ('speechSynthesis' in window) && (typeof SpeechSynthesisUtterance !== 'undefined');
+  var ttsVoices = [];
+  function koVoices() {
+    return ttsVoices.filter(function (v) { return /^ko([-_]|$)/i.test(v.lang || ''); });
+  }
+  function populateVoiceSelect() {
+    var current = settings.voiceURI || '';
+    var sel = setVoice;
+    sel.innerHTML = '';
+    var optAuto = document.createElement('option');
+    optAuto.value = '';
+    optAuto.textContent = '자동 (한국어 음성 우선)';
+    sel.appendChild(optAuto);
+    var ko = koVoices();
+    var others = ttsVoices.filter(function (v) { return ko.indexOf(v) === -1; });
+    ko.forEach(function (v) {
+      var o = document.createElement('option');
+      o.value = v.voiceURI;
+      o.textContent = v.name + ' (' + v.lang + ')' + (v.localService ? ' · 로컬' : '');
+      sel.appendChild(o);
+    });
+    if (others.length) {
+      var g = document.createElement('optgroup');
+      g.label = '기타 언어';
+      others.forEach(function (v) {
+        var o = document.createElement('option');
+        o.value = v.voiceURI;
+        o.textContent = v.name + ' (' + v.lang + ')';
+        g.appendChild(o);
+      });
+      sel.appendChild(g);
+    }
+    var exists = false;
+    for (var i = 0; i < sel.options.length; i++) { if (sel.options[i].value === current) { exists = true; break; } }
+    if (current && !exists) {
+      var oc = document.createElement('option');
+      oc.value = current;
+      oc.textContent = '저장된 음성 (현재 감지 안 됨)';
+      sel.appendChild(oc);
+    }
+    sel.value = current;
+    if (voiceNote) {
+      voiceNote.textContent = ttsVoices.length
+        ? ('음성 ' + ttsVoices.length + '개 감지 · 한국어 음성 ' + ko.length + '개. 선택한 음성은 이 기기에만 저장됩니다.')
+        : '아직 음성 목록을 불러오지 못했습니다. 브라우저가 음성 목록을 준비하면 자동으로 표시됩니다.';
+    }
+  }
+  function pickVoice() {
+    if (settings.voiceURI) {
+      var chosen = ttsVoices.filter(function (v) { return v.voiceURI === settings.voiceURI; })[0];
+      if (chosen) return chosen;
+    }
+    var ko = koVoices();
+    if (!ko.length) return null;
+    var g = ko.filter(function (v) { return /google/i.test(v.name); })[0];
+    if (g) return g;
+    return ko[0];
+  }
+  function loadVoices() {
+    if (!ttsSupported) return;
+    var list = [];
+    try { list = window.speechSynthesis.getVoices() || []; } catch (_) { list = []; }
+    if (!list.length) return;
+    ttsVoices = Array.prototype.slice.call(list);
+    populateVoiceSelect();
+    updateStatusCard();
+  }
+  if (ttsSupported) {
+    loadVoices();
+    try { window.speechSynthesis.addEventListener('voiceschanged', loadVoices); }
+    catch (_) { try { window.speechSynthesis.onvoiceschanged = loadVoices; } catch (__) {} }
+    setTimeout(loadVoices, 300);
+    setTimeout(loadVoices, 1200);
+  }
+
+  var speakGen = 0;
+  var speakQueue = [];
+  function splitChunks(text) {
+    var clean = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+    if (!clean) return [];
+    var parts = clean.match(/[^.!?。！？\n]+[.!?。！？\n]*/g) || [clean];
+    var groups = [], buf = '';
+    for (var i = 0; i < parts.length; i++) {
+      var piece = parts[i].trim();
+      if (!piece) continue;
+      if (buf && (buf.length + 1 + piece.length) > 150) { groups.push(buf); buf = piece; }
+      else { buf = buf ? buf + ' ' + piece : piece; }
+    }
+    if (buf) groups.push(buf);
+    var out = [];
+    groups.forEach(function (c) {
+      var rest = c;
+      while (rest.length > 210) {
+        var cut = rest.lastIndexOf(',', 210);
+        if (cut < 50) cut = rest.lastIndexOf(' ', 210);
+        if (cut < 50) cut = 210;
+        out.push(rest.slice(0, cut + 1).trim());
+        rest = rest.slice(cut + 1).trim();
+      }
+      if (rest) out.push(rest);
+    });
+    return out;
+  }
+  function speak(text) {
+    if (!ttsSupported) { setState('idle'); return; }
+    var chunks = splitChunks(text);
+    var gen = ++speakGen;
+    speakQueue = chunks;
+    try { window.speechSynthesis.cancel(); } catch (_) {}
+    if (!chunks.length) { setState('idle'); return; }
+    setState('speaking');
+    setTimeout(function () { if (gen === speakGen) playNextChunk(gen); }, 50);
+  }
+  function playNextChunk(gen) {
+    if (gen !== speakGen) return;
+    var chunk = speakQueue.shift();
+    if (!chunk) { if (gen === speakGen) setState('idle'); return; }
+    var u;
+    try { u = new SpeechSynthesisUtterance(chunk); } catch (_) { setState('idle'); return; }
+    u.lang = 'ko-KR';
+    var v = pickVoice();
+    if (v) u.voice = v;
+    u.rate = settings.rate;
+    u.pitch = settings.pitch;
+    u.volume = 1;
+    var done = false, guard = 0;
+    function finish() {
+      if (done) return;
+      done = true;
+      clearTimeout(guard);
+      if (gen !== speakGen) return;
+      setTimeout(function () { playNextChunk(gen); }, 35);
+    }
+    u.onstart = function () { if (gen === speakGen) { bumpEnergy(); setState('speaking'); } };
+    u.onboundary = function () { if (gen === speakGen) bumpEnergy(); };
+    u.onend = finish;
+    u.onerror = finish;
+    guard = setTimeout(function () {
+      if (done || gen !== speakGen) return;
+      done = true;
+      try { window.speechSynthesis.cancel(); } catch (_) {}
+      setTimeout(function () { playNextChunk(gen); }, 35);
+    }, Math.max(7000, chunk.length * 430 + 5000));
+    try { window.speechSynthesis.resume(); window.speechSynthesis.speak(u); } catch (_) { finish(); }
+  }
+  function stopSpeaking(showMessage) {
+    speakGen++;
+    speakQueue = [];
+    if (ttsSupported) { try { window.speechSynthesis.cancel(); } catch (_) {} }
+    if (appState === 'speaking') setState('idle');
+    if (showMessage) {
+      var msg = '알겠습니다. 음성 출력을 중지했습니다.';
+      showResponse(msg);
+      addLog('jarvis', msg);
+    }
+  }
+
+  /* ---------- speech recognition (STT) ---------- */
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  var recognition = null;
+  var recCanceled = false;
+  var recFinal = '';
+
+  function startListening() {
+    if (appState === 'speaking') { stopSpeaking(true); return; }
+    if (appState === 'listening') return;
+    if (!SR) {
+      showNotice('이 브라우저는 음성 인식을 지원하지 않습니다. 아래 입력창에 명령을 입력해 주세요.', true);
+      try { cmdInput.focus(); } catch (_) {}
+      return;
+    }
+    if (recognition) { try { recognition.abort(); } catch (_) {} recognition = null; }
+    recCanceled = false; recFinal = '';
+    var rec;
+    try { rec = new SR(); } catch (_) { showNotice('음성 인식을 시작할 수 없습니다. 텍스트 입력창을 이용해 주세요.'); return; }
+    recognition = rec;
+    rec.lang = 'ko-KR';
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+    rec.onstart = function () {
+      if (recognition !== rec) return;
+      hideNotice();
+      setState('listening');
+    };
+    rec.onresult = function (ev) {
+      if (recognition !== rec) return;
+      var interim = '', gotFinal = false;
+      for (var i = ev.resultIndex; i < ev.results.length; i++) {
+        var r = ev.results[i];
+        if (!r || !r[0]) continue;
+        if (r.isFinal) { recFinal += r[0].transcript; gotFinal = true; }
+        else { interim += r[0].transcript; }
+      }
+      var shown = (recFinal + interim).trim();
+      if (shown) stateSub.textContent = '“' + shown + '”';
+      if (gotFinal) { try { rec.stop(); } catch (_) {} }
+    };
+    rec.onerror = function (ev) {
+      if (recognition !== rec) return;
+      var err = (ev && ev.error) || '';
+      if (err === 'aborted') return;
+      if (err === 'no-speech') showNotice('음성이 감지되지 않았습니다. 다시 시도해 주세요.');
+      else if (err === 'not-allowed' || err === 'service-not-allowed') showNotice('마이크 권한이 필요합니다. 주소창의 마이크 권한을 허용해 주세요.', true);
+      else if (err === 'audio-capture') showNotice('마이크를 찾을 수 없습니다. 기기와 권한을 확인해 주세요.');
+      else if (err === 'network') showNotice('음성 인식 서비스에 연결하지 못했습니다. 텍스트 입력을 이용해 주세요.');
+      else showNotice('음성 인식에 문제가 생겼습니다. 다시 시도해 주세요.');
+    };
+    rec.onend = function () {
+      if (recognition !== rec) return;
+      recognition = null;
+      var canceled = recCanceled; recCanceled = false;
+      var text = recFinal.trim(); recFinal = '';
+      if (appState === 'listening') setState('idle');
+      if (!canceled && text) handleCommand(text, 'voice');
+    };
+    try { rec.start(); } catch (_) {
+      recognition = null;
+      showNotice('음성 인식을 시작할 수 없습니다. 잠시 후 다시 시도해 주세요.');
+    }
+  }
+  function cancelListening() {
+    if (!recognition) { if (appState === 'listening') setState('idle'); return; }
+    recCanceled = true; recFinal = '';
+    try { recognition.abort(); } catch (_) {}
+    if (appState === 'listening') setState('idle');
+    toast('음성 듣기를 취소했습니다.');
+  }
+  function onCoreTap() {
+    if (appState === 'speaking') { stopSpeaking(true); return; }
+    if (appState === 'listening') { cancelListening(); return; }
+    startListening();
+  }
+  reactor.addEventListener('click', onCoreTap);
+  reactor.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onCoreTap(); }
+  });
+  micBtn.addEventListener('click', onCoreTap);
+
+  /* ---------- response & log ---------- */
+  var logs = [];
+  function addLog(who, text) {
+    logs.push({ who: who, text: String(text), at: new Date() });
+    if (logs.length > 40) logs.shift();
+    renderLog();
+  }
+  function renderLog() {
+    if (!logs.length) { logList.innerHTML = '<li class="log-empty">아직 대화가 없습니다.</li>'; return; }
+    var html = '';
+    logs.forEach(function (it) {
+      var name = it.who === 'user' ? 'YOU' : it.who === 'sys' ? 'SYSTEM' : 'J.A.R.V.I.S.';
+      html += '<li class="log-item ' + it.who + '">' +
+        '<div class="log-meta"><span>' + name + '</span><time>' + fmtHM(it.at) + '</time></div>' +
+        '<p>' + escapeHtml(it.text) + '</p></li>';
+    });
+    logList.innerHTML = html;
+    logList.scrollTop = logList.scrollHeight;
+  }
+  function showResponse(text, extraHtml) {
+    respText.textContent = String(text);
+    if (extraHtml) { respExtra.innerHTML = extraHtml; respExtra.hidden = false; }
+    else { respExtra.innerHTML = ''; respExtra.hidden = true; }
+    respTime.textContent = fmtHM(new Date());
+    responseCard.classList.remove('flash');
+    void responseCard.offsetWidth;
+    responseCard.classList.add('flash');
+  }
+  function reply(text, opts) {
+    opts = opts || {};
+    showResponse(text, opts.extra || '');
+    addLog('jarvis', text);
+    if (opts.voice === false) {
+      if (appState === 'speaking') stopSpeaking(false);
+    } else {
+      speak(opts.speakText || text);
+    }
+    return text;
+  }
+
+  /* ---------- weather (Open-Meteo, free, no key) ---------- */
+  var weatherData = null;
+  var weatherSeq = 0;
+  function wmoDesc(code) {
+    if (code in WMO) return WMO[code];
+    if (typeof code === 'number' && code >= 95) return '뇌우';
+    return '알 수 없음';
+  }
+  function geoPosition(timeoutMs) {
+    return new Promise(function (resolve, reject) {
+      if (!navigator.geolocation) { reject({ code: 0 }); return; }
+      try {
+        navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: false, timeout: timeoutMs || 6000, maximumAge: 300000 });
+      } catch (_) { reject({ code: 0 }); }
+    });
+  }
+  function weatherWidgetLoading() {
+    weatherWidget.innerHTML = '<div class="wx-empty">날씨를 불러오는 중…</div>';
+  }
+  function weatherWidgetError() {
+    weatherWidget.innerHTML = '<div class="wx-empty">날씨 정보를 불러오지 못했습니다.<br><span>인터넷 연결을 확인하고 다시 시도해 주세요.</span></div>';
+  }
+  function renderWeather(w) {
+    var popText = (w.pop === null || w.pop === undefined) ? '—' : (w.pop + '%');
+    weatherWidget.innerHTML =
+      '<div class="wx-top"><span class="wx-place">' + escapeHtml(w.place) + '</span><span class="wx-desc">' + escapeHtml(w.desc) + '</span></div>' +
+      '<div class="wx-temp">' + w.temp + '<span>°C</span></div>' +
+      '<div class="wx-grid">' +
+        '<div><em>최고</em><b>' + w.tmax + '°</b></div>' +
+        '<div><em>최저</em><b>' + w.tmin + '°</b></div>' +
+        '<div><em>강수확률</em><b>' + popText + '</b></div>' +
+        '<div><em>체감</em><b>' + w.feels + '°</b></div>' +
+      '</div>' +
+      '<div class="wx-time">' + fmtHM(w.fetchedAt) + ' 업데이트 · Open-Meteo 무료 API</div>';
+  }
+  function speakTemp(c) { return c < 0 ? ('영하 ' + Math.abs(c) + '도') : (c + '도'); }
+  function weatherSpeech(w) {
+    var lead = w.place === '현재 위치' ? '현재 위치의 날씨입니다. ' : (w.place + '의 현재 날씨입니다. ');
+    var s = lead + '현재 ' + w.desc + ', 기온은 ' + speakTemp(w.temp) + '입니다. ';
+    s += '최고 기온 ' + speakTemp(w.tmax) + ', 최저 기온 ' + speakTemp(w.tmin);
+    if (w.pop !== null && w.pop !== undefined) s += ', 강수확률은 ' + w.pop + '퍼센트';
+    s += '입니다.';
+    var rainy = (w.code >= 51 && w.code <= 67) || (w.code >= 80 && w.code <= 82) || w.code >= 95 || (w.code >= 71 && w.code <= 77);
+    if (w.pop !== null && w.pop !== undefined && w.pop >= 50) s += ' 비 소식이 있으니 우산을 챙기시는 것이 좋겠습니다.';
+    else if (rainy) s += ' 비나 눈이 올 수 있으니 우산을 챙기시는 것이 좋겠습니다.';
+    return s;
+  }
+  function weatherPills(w) {
+    return '<div class="wx-pills">' +
+      '<span>' + escapeHtml(w.place) + '</span>' +
+      '<span>현재 ' + w.temp + '° · ' + escapeHtml(w.desc) + '</span>' +
+      '<span>최고 ' + w.tmax + '°</span>' +
+      '<span>최저 ' + w.tmin + '°</span>' +
+      (w.pop === null || w.pop === undefined ? '' : '<span>강수확률 ' + w.pop + '%</span>') +
+      '</div>';
+  }
+  function fetchWeather() {
+    var seq = ++weatherSeq;
+    weatherWidgetLoading();
+    var geoPromise = settings.geo
+      ? geoPosition(6000).then(function (pos) {
+          return { lat: pos.coords.latitude, lon: pos.coords.longitude, tz: 'auto', name: '현재 위치' };
+        }).catch(function (err) {
+          if (err && err.code === 1) { settings.geo = false; saveSettings(); syncSettingsUI(); updateStatusCard(); }
+          return null;
+        })
+      : Promise.resolve(null);
+    return geoPromise.then(function (geo) {
+      if (seq !== weatherSeq) return null;
+      var target;
+      if (geo) target = geo;
+      else {
+        var c = CITIES[settings.city] || CITIES['서울'];
+        target = { lat: c.lat, lon: c.lon, tz: c.tz, name: c.name };
+      }
+      var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + encodeURIComponent(target.lat) +
+        '&longitude=' + encodeURIComponent(target.lon) +
+        '&current=temperature_2m,apparent_temperature,weather_code,relative_humidity_2m' +
+        '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max' +
+        '&timezone=' + encodeURIComponent(target.tz) + '&forecast_days=1';
+      var ctrl = null, timer = 0;
+      try {
+        ctrl = new AbortController();
+        timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 9000);
+      } catch (_) {}
+      return fetch(url, ctrl ? { signal: ctrl.signal } : undefined).then(function (res) {
+        clearTimeout(timer);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      }).then(function (data) {
+        if (seq !== weatherSeq) return null;
+        var cur = data && data.current, daily = data && data.daily;
+        if (!cur || !daily || !daily.temperature_2m_max || daily.temperature_2m_max[0] === undefined) throw new Error('bad payload');
+        var popRaw = daily.precipitation_probability_max ? daily.precipitation_probability_max[0] : null;
+        var w = {
+          place: target.name,
+          temp: Math.round(cur.temperature_2m),
+          feels: Math.round(cur.apparent_temperature),
+          code: cur.weather_code,
+          desc: wmoDesc(cur.weather_code),
+          humidity: cur.relative_humidity_2m,
+          tmax: Math.round(daily.temperature_2m_max[0]),
+          tmin: Math.round(daily.temperature_2m_min[0]),
+          pop: (popRaw === null || popRaw === undefined) ? null : Math.round(popRaw),
+          fetchedAt: new Date()
+        };
+        weatherData = w;
+        renderWeather(w);
+        return w;
+      }).catch(function () {
+        clearTimeout(timer);
+        if (seq === weatherSeq) weatherWidgetError();
+        return null;
+      });
+    });
+  }
+  function doWeather() {
+    showResponse('날씨 정보를 불러오는 중…');
+    return fetchWeather().then(function (w) {
+      if (!w) return reply('날씨 정보를 불러오지 못했습니다. 인터넷 연결을 확인하신 뒤 다시 시도해 주세요.');
+      return reply(weatherSpeech(w), { extra: weatherPills(w) });
+    });
+  }
+
+  /* ---------- todos ---------- */
+  var todos = loadJSON(STORE.todos, null);
+  if (!Array.isArray(todos)) {
+    todos = [
+      { id: uid(), text: '오늘 날씨 확인하기', done: false, createdAt: Date.now() },
+      { id: uid(), text: '할 일 목록 정리하기', done: false, createdAt: Date.now() + 1 }
+    ];
+    saveJSON(STORE.todos, todos);
+  } else {
+    todos = todos.filter(function (t) { return t && typeof t.text === 'string' && t.text.trim(); }).map(function (t) {
+      return { id: t.id || uid(), text: String(t.text).slice(0, 120), done: !!t.done, createdAt: Number(t.createdAt) || Date.now() };
+    });
+  }
+  function saveTodos() { saveJSON(STORE.todos, todos); }
+  function renderTodos() {
+    var doneCount = todos.filter(function (t) { return t.done; }).length;
+    todoCountEl.textContent = doneCount + '/' + todos.length;
+    todoSummaryEl.textContent = '남은 할 일 ' + (todos.length - doneCount) + '개';
+    if (!todos.length) {
+      todoListEl.innerHTML = '<li class="todo-empty">할 일이 없습니다. 위에서 새 할 일을 추가해 보세요.</li>';
+      return;
+    }
+    var html = '';
+    todos.forEach(function (t) {
+      html += '<li class="todo-item' + (t.done ? ' done' : '') + '" data-id="' + escapeHtml(t.id) + '">' +
+        '<button class="todo-check" type="button" role="checkbox" aria-checked="' + (t.done ? 'true' : 'false') + '" aria-label="' + (t.done ? '완료 취소' : '완료 표시') + ': ' + escapeHtml(t.text) + '">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12.5 9.5 18 20 6.5"/></svg>' +
+        '</button>' +
+        '<span class="todo-text">' + escapeHtml(t.text) + '</span>' +
+        '<button class="todo-del" type="button" aria-label="삭제: ' + escapeHtml(t.text) + '" title="삭제">' +
+          '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>' +
+        '</button>' +
+      '</li>';
+    });
+    todoListEl.innerHTML = html;
+  }
+  todoListEl.addEventListener('click', function (ev) {
+    var target = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!target) return;
+    var li = target.closest('.todo-item');
+    if (!li) return;
+    var id = li.getAttribute('data-id');
+    var idx = -1;
+    for (var i = 0; i < todos.length; i++) { if (todos[i].id === id) { idx = i; break; } }
+    if (idx === -1) return;
+    if (target.classList.contains('todo-check')) {
+      todos[idx].done = !todos[idx].done;
+      saveTodos();
+      renderTodos();
+      if (todos[idx].done) toast('완료로 표시했습니다: ' + todos[idx].text);
+    } else if (target.classList.contains('todo-del')) {
+      var removed = todos.splice(idx, 1)[0];
+      saveTodos();
+      renderTodos();
+      toast('할 일에서 삭제했습니다: ' + removed.text);
+    }
+  });
+  todoForm.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var text = todoInput.value.replace(/\s+/g, ' ').trim();
+    if (!text) { toast('추가할 내용을 입력해 주세요.'); return; }
+    var item = { id: uid(), text: text.slice(0, 120), done: false, createdAt: Date.now() };
+    todos.push(item);
+    saveTodos();
+    renderTodos();
+    todoInput.value = '';
+    toast('할 일에 추가했습니다: ' + item.text);
+  });
+  renderTodos();
+
+  /* ---------- memo ---------- */
+  memoInput.value = loadText(STORE.memo, '');
+  var memoTimer = 0;
+  memoInput.addEventListener('input', function () {
+    clearTimeout(memoTimer);
+    memoTimer = setTimeout(function () {
+      saveText(STORE.memo, memoInput.value);
+      memoSaved.classList.add('show');
+      setTimeout(function () { memoSaved.classList.remove('show'); }, 1300);
+    }, 250);
+  });
+
+  /* ---------- timers ---------- */
+  var timers = [];
+  var timerLoop = 0;
+  var timerSeq = 0;
+  var audioCtx = null;
+  function beep(times) {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = audioCtx || new AC();
+      if (audioCtx.state === 'suspended') { audioCtx.resume(); }
+      var now = audioCtx.currentTime + 0.02;
+      for (var i = 0; i < (times || 3); i++) {
+        var t0 = now + i * 0.34;
+        var osc = audioCtx.createOscillator();
+        var g = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, t0);
+        osc.frequency.setValueAtTime(1174.66, t0 + 0.11);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.2, t0 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.26);
+        osc.connect(g);
+        g.connect(audioCtx.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.3);
+      }
+    } catch (_) {}
+  }
+  function fmtCountdown(ms) {
+    var total = Math.max(0, Math.ceil(ms / 1000));
+    var h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+    return h > 0 ? (h + ':' + pad2(m) + ':' + pad2(s)) : (pad2(m) + ':' + pad2(s));
+  }
+  function fmtDurationLabel(secs) {
+    var h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
+    var parts = [];
+    if (h) parts.push(h + '시간');
+    if (m) parts.push(m + '분');
+    if (s) parts.push(s + '초');
+    return parts.join(' ') || (secs + '초');
+  }
+  function renderTimers() {
+    if (!timers.length) {
+      timerList.innerHTML = '<div class="wx-empty">활성 타이머가 없습니다.<br><span>“타이머 5분”처럼 말해 보세요.</span></div>';
+      return;
+    }
+    var now = Date.now();
+    var html = '';
+    timers.forEach(function (t) {
+      var remain = Math.max(0, t.endAt - now);
+      var pct = clamp((remain / t.total) * 100, 0, 100);
+      html += '<div class="timer-item" data-tid="' + t.id + '">' +
+        '<div class="timer-top">' +
+          '<span class="timer-label">' + escapeHtml(t.label) + '</span>' +
+          '<span class="timer-right"><span class="timer-left">' + fmtCountdown(remain) + '</span>' +
+          '<button class="timer-cancel" type="button" data-tcancel="' + t.id + '" aria-label="타이머 취소">취소</button></span>' +
+        '</div>' +
+        '<div class="timer-bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
+      '</div>';
+    });
+    timerList.innerHTML = html;
+  }
+  function timerTick() {
+    if (!timers.length) { if (timerLoop) { clearInterval(timerLoop); timerLoop = 0; } return; }
+    var now = Date.now();
+    var finished = [];
+    timers = timers.filter(function (t) {
+      if (t.endAt <= now) { finished.push(t); return false; }
+      return true;
+    });
+    renderTimers();
+    if (timerLoop && !timers.length) { clearInterval(timerLoop); timerLoop = 0; }
+    if (finished.length) {
+      beep(3);
+      var last = finished[finished.length - 1];
+      var msg = finished.length > 1
+        ? ('타이머가 끝났습니다. ' + finished.length + '개의 타이머 시간이 다 되었습니다.')
+        : ('타이머가 끝났습니다. ' + last.label + ' 시간이 다 되었습니다.');
+      reply(msg);
+    }
+  }
+  function ensureTimerLoop() {
+    if (!timerLoop) timerLoop = setInterval(timerTick, 250);
+  }
+  timerList.addEventListener('click', function (ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest('[data-tcancel]') : null;
+    if (!btn) return;
+    var id = Number(btn.getAttribute('data-tcancel'));
+    var idx = -1;
+    for (var i = 0; i < timers.length; i++) { if (timers[i].id === id) { idx = i; break; } }
+    if (idx !== -1) {
+      var removed = timers.splice(idx, 1)[0];
+      renderTimers();
+      if (!timers.length && timerLoop) { clearInterval(timerLoop); timerLoop = 0; }
+      toast('타이머를 취소했습니다: ' + removed.label);
+    }
+  });
+  var KOR_DIGIT = { '영': 0, '공': 0, '일': 1, '이': 2, '삼': 3, '사': 4, '오': 5, '육': 6, '칠': 7, '팔': 8, '구': 9 };
+  function koreanNumber(str) {
+    var total = 0, cur = 0;
+    for (var i = 0; i < str.length; i++) {
+      var ch = str.charAt(i);
+      if (ch in KOR_DIGIT) cur = KOR_DIGIT[ch];
+      else if (ch === '십') { total += (cur || 1) * 10; cur = 0; }
+      else if (ch === '백') { total += (cur || 1) * 100; cur = 0; }
+    }
+    return total + cur;
+  }
+  function parseDuration(text) {
+    var t = String(text).replace(/\s+/g, '');
+    var total = 0;
+    var h = t.match(/(\d+)(?:시간|시)/);
+    var m = t.match(/(\d+)분/);
+    var s = t.match(/(\d+)초/);
+    if (h) total += parseInt(h[1], 10) * 3600;
+    if (m) total += parseInt(m[1], 10) * 60;
+    if (s) total += parseInt(s[1], 10);
+    if (total > 0) return total;
+    var kh = t.match(/([영공일이삼사오육칠팔구십백]+)시간/);
+    var km = t.match(/([영공일이삼사오육칠팔구십백]+)분/);
+    var ks = t.match(/([영공일이삼사오육칠팔구십백]+)초/);
+    if (kh) total += koreanNumber(kh[1]) * 3600;
+    if (km) total += koreanNumber(km[1]) * 60;
+    if (ks) total += koreanNumber(ks[1]);
+    return total;
+  }
+  function doTimer(raw) {
+    var secs = parseDuration(raw);
+    if (!secs) return reply('몇 분으로 설정할지 말씀해 주세요. 예: "타이머 5분", "타이머 30초".');
+    if (secs > 24 * 3600) return reply('타이머는 최대 24시간까지 설정할 수 있습니다.');
+    var label = fmtDurationLabel(secs) + ' 타이머';
+    var t = { id: ++timerSeq, total: secs * 1000, endAt: Date.now() + secs * 1000, label: label };
+    timers.push(t);
+    renderTimers();
+    ensureTimerLoop();
+    return reply(fmtDurationLabel(secs) + ' 타이머를 시작합니다. 시간이 되면 소리와 음성으로 알려드리겠습니다.');
+  }
+
+  /* ---------- commands ---------- */
+  function doHelp() {
+    var spoken = '사용 가능한 명령은 브리핑, 날씨, 시간, 날짜, 할 일, 할 일 추가, 타이머, 검색, 도움말, 그리고 중지입니다. 자세한 예시는 응답 카드의 목록을 확인해 주세요.';
+    var extra =
+      '<ul class="help-list">' +
+      '<li><b>브리핑</b><span>시각 · 날씨 · 할 일 · 메모를 함께 안내</span></li>' +
+      '<li><b>날씨</b><span>현재 위치 또는 기본 도시의 현재 날씨</span></li>' +
+      '<li><b>시간 / 날짜</b><span>현재 시각과 요일 안내</span></li>' +
+      '<li><b>할 일</b><span>할 일 개수와 목록 읽기</span></li>' +
+      '<li><b>할 일 추가 [내용]</b><span>할 일 목록에 바로 추가</span></li>' +
+      '<li><b>타이머 [N]분</b><span>카운트다운 후 비프음 · 음성 알림</span></li>' +
+      '<li><b>검색 [키워드]</b><span>구글 검색 링크 카드 표시</span></li>' +
+      '<li><b>그만 / 조용히 / 중지</b><span>음성 출력 즉시 중지</span></li>' +
+      '</ul>';
+    return reply(spoken, { extra: extra });
+  }
+
+  function doBriefing() {
+    showResponse('브리핑을 준비하고 있습니다…');
+    var now = new Date();
+    var addr = address();
+    var memo = (memoInput.value || '').replace(/\s+/g, ' ').trim();
+    return fetchWeather().then(function (w) {
+      var parts = [];
+      parts.push(greetingWord(now) + ', ' + addr + '.');
+      parts.push('지금 시각은 ' + dateText(now) + ' ' + timeSpeech(now) + '입니다.');
+      if (memo) parts.push('오늘의 메모입니다. ' + memo);
+      if (w) parts.push(weatherSpeech(w));
+      else parts.push('날씨 정보는 지금 불러오지 못했습니다.');
+      var open = todos.filter(function (t) { return !t.done; });
+      if (!todos.length) parts.push('등록된 할 일은 없습니다.');
+      else if (!open.length) parts.push('할 일 ' + todos.length + '개를 모두 완료하셨습니다.');
+      else {
+        var items = open.slice(0, 5).map(function (t) { return t.text; }).join(', ');
+        parts.push('할 일은 모두 ' + todos.length + '개이고, 남은 할 일은 ' + open.length + '개입니다. ' + items + (open.length > 5 ? ' 외 ' + (open.length - 5) + '개' : '') + '.');
+      }
+      parts.push('이상입니다.');
+      var text = parts.join(' ');
+      return reply(text, { extra: w ? weatherPills(w) : '' });
+    });
+  }
+
+  function doTime() {
+    var d = new Date();
+    return reply('지금은 ' + timeSpeech(d) + ' ' + d.getSeconds() + '초입니다.');
+  }
+  function doDate() {
+    var d = new Date();
+    return reply('오늘은 ' + dateText(d) + '입니다.');
+  }
+  function doTodoList() {
+    var total = todos.length;
+    var open = todos.filter(function (t) { return !t.done; });
+    if (!total) return reply('등록된 할 일이 없습니다. "할 일 추가 우유 사기"처럼 말씀해 주세요.');
+    var doneCount = total - open.length;
+    var msg;
+    if (!open.length) msg = '할 일 ' + total + '개를 모두 완료하셨습니다.';
+    else {
+      var listText = open.slice(0, 6).map(function (t, i) { return (i + 1) + '. ' + t.text; }).join(', ');
+      msg = '할 일은 모두 ' + total + '개이고, 남은 할 일은 ' + open.length + '개입니다. ' + listText + '입니다.';
+      if (doneCount) msg += ' 완료한 할 일은 ' + doneCount + '개입니다.';
+    }
+    return reply(msg, { extra: '' });
+  }
+  function doAddTodo(content) {
+    var text = String(content || '').replace(/\s+/g, ' ').trim().replace(/[.。]+$/, '');
+    if (!text) return reply('추가할 내용을 함께 말씀해 주세요. 예를 들어 "할 일 추가 우유 사기"처럼요.');
+    text = text.slice(0, 120);
+    var item = { id: uid(), text: text, done: false, createdAt: Date.now() };
+    todos.push(item);
+    saveTodos();
+    renderTodos();
+    return reply('할 일에 추가했습니다. ' + text);
+  }
+  function doSearch(kw) {
+    var q = String(kw || '').replace(/^[:：\-\s]+/, '').replace(/[?!.,]+$/, '').trim();
+    if (!q) return reply('검색할 키워드를 함께 말씀해 주세요. 예: "검색 오늘 날씨".');
+    var url = 'https://www.google.com/search?q=' + encodeURIComponent(q);
+    var extra = '<a class="btn-link" href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer">' +
+      '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.7" y2="16.7"/></svg>' +
+      '구글에서 “' + escapeHtml(q) + '” 검색하기 ↗</a>';
+    return reply('구글에서 “' + q + '” 검색 링크를 준비했습니다. 응답 카드의 링크를 눌러 열 수 있습니다.', { extra: extra });
+  }
+
+  async function route(text, ctx) {
+    ctx = ctx || {};
+    var norm = text.replace(/\s+/g, ' ').trim();
+    var compact = norm.replace(/\s+/g, '');
+
+    /* 1) stop */
+    if (/^(그만|조용히|조용|중지|멈춰|정지|스톱|stop|shut\s*up|꺼져)/i.test(norm) ||
+        /^(그만해|그만해줘|중지해|멈춰줘|조용히해)$/.test(compact)) {
+      stopSpeaking(false);
+      var wasBusy = !!ctx.wasSpeaking || (ttsSupported && !!(window.speechSynthesis.speaking || window.speechSynthesis.pending));
+      var msg = wasBusy ? '알겠습니다. 음성 출력을 중지했습니다.' : '알겠습니다. 지금은 말하고 있지 않습니다.';
+      showResponse(msg);
+      addLog('jarvis', msg);
+      return;
+    }
+
+    /* 2) help */
+    if (/도움말|명령어|뭐\s*할\s*수|뭘\s*할\s*수|무슨\s*명령|사용법|help/i.test(norm)) { return doHelp(); }
+
+    /* 3) add todo */
+    var addPrefix = /^(할\s*일|할일|투두|todo|일정)\s*(추가해|등록해|추가|등록|넣어|넣)/i;
+    if (addPrefix.test(norm) || /^(추가해|추가|등록해|등록)\s+\S/.test(norm)) {
+      var content = norm
+        .replace(/^(할\s*일|할일|투두|todo|일정)\s*/i, '')
+        .replace(/^(추가해|등록해|추가|등록|넣어|넣)\s*/, '')
+        .replace(/^(해\s*줘|해\s*주세요|해|줘|주세요)\s*/, '')
+        .replace(/^[:：\-]\s*/, '')
+        .trim();
+      return doAddTodo(content);
+    }
+
+    /* 4) timer */
+    if (/타이머|알람|카운트\s*다운|카운트다운/.test(norm) ||
+        /(\d+|[영공일이삼사오육칠팔구십백]+)\s*(분|초|시간)\s*(뒤|후|뒤에|후에|있다가|있으면)/.test(norm) ||
+        /(시간|초|분)\s*(재\s*줘|재\s*줄래|재\s*봐|측정)/.test(norm)) {
+      return doTimer(norm);
+    }
+
+    /* 5) search (leading keyword) */
+    var ms = norm.match(/^(구글에서|구글|검색|서치|찾아봐|찾아줘|찾아)\s*(?:해\s*줘|해\s*주세요|해)?\s*[:：]?\s*(.*)$/);
+    if (ms) return doSearch(ms[2] || '');
+
+    /* 6) briefing */
+    if (/브리핑|모닝콜|아침\s*요약|오늘\s*요약/.test(norm)) return doBriefing();
+
+    /* 7) weather */
+    if (/날씨|기온|덥니|춥니|우산|강수|미세먼지/.test(norm)) return doWeather();
+
+    /* 8) date / time */
+    if (/날짜|며칠|무슨\s*요일|무슨\s*날|오늘이\s*무슨/.test(norm)) return doDate();
+    if (/몇\s*시|시간|시각/.test(norm)) return doTime();
+
+    /* 9) todo list */
+    if (/할\s*일|할일|투두|todo|일정|체크리스트|스케줄/i.test(norm)) return doTodoList();
+
+    /* 10) search (trailing keyword) */
+    var me = norm.match(/^(.+?)\s*(?:을|를)?\s*(?:검색해\s*줘|검색해|검색|찾아줘|찾아)$/);
+    if (me && me[1].trim()) return doSearch(me[1].trim());
+
+    /* 11) small talk */
+    if (/^(안녕|하이|헬로|hi|hello|반가)/i.test(norm)) return reply('안녕하세요, ' + address() + '. J.A.R.V.I.S.입니다. 무엇을 도와드릴까요?');
+    if (/누구(세요|야|니)?$|정체가|소개해/.test(norm)) return reply('저는 브라우저에서 무료로 동작하는 음성 비서, J.A.R.V.I.S.입니다. 유료 API 없이 브라우저 내장 음성 엔진과 무료 날씨 API만 사용하고, 데이터는 이 기기에만 저장합니다.');
+    if (/고마워|고맙|감사|thank/i.test(norm)) return reply('별말씀을요, ' + address() + '. 언제든 불러 주세요.');
+
+    /* 12) fallback */
+    return reply('죄송합니다, ' + address() + '. 그 명령은 아직 지원하지 않습니다. "도움말"이라고 말씀하시면 사용 가능한 명령을 안내해 드리겠습니다.');
+  }
+
+  async function handleCommand(raw, source) {
+    var text = String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim();
+    if (!text) return;
+    var wasSpeaking = appState === 'speaking';
+    if (source !== 'voice') {
+      if (wasSpeaking) stopSpeaking(false);
+      if (appState === 'listening') cancelListening();
+    }
+    addLog('user', text);
+    try {
+      await route(text, { wasSpeaking: wasSpeaking, source: source });
+    } catch (err) {
+      try { console.error(err); } catch (_) {}
+      reply('처리 중 문제가 생겼습니다. 다시 시도해 주세요.');
+    }
+  }
+
+  /* ---------- console / chips ---------- */
+  cmdForm.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var val = cmdInput.value.trim();
+    if (!val) { toast('명령을 입력해 주세요. 예: 브리핑, 날씨, 도움말'); return; }
+    cmdInput.value = '';
+    handleCommand(val, 'text');
+  });
+  quickChips.addEventListener('click', function (ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest('button[data-cmd]') : null;
+    if (!btn) return;
+    handleCommand(btn.getAttribute('data-cmd'), 'quick');
+  });
+
+  /* ---------- status card ---------- */
+  function updateStatusCard() {
+    sysStt.textContent = SR ? '지원됨' : '미지원 · 텍스트 입력';
+    sysStt.className = SR ? 'ok' : 'warn';
+    sysTts.textContent = ttsSupported ? '지원됨' : '미지원 · 텍스트만';
+    sysTts.className = ttsSupported ? 'ok' : 'warn';
+    var ko = koVoices().length;
+    if (ttsSupported) sysVoices.textContent = ttsVoices.length ? ('총 ' + ttsVoices.length + '개 · 한국어 ' + ko + '개') : '불러오는 중…';
+    else sysVoices.textContent = '—';
+    sysCity.textContent = settings.city;
+    sysGeo.textContent = settings.geo ? '허용 시 우선' : '꺼짐';
+    sysGeo.className = settings.geo ? '' : 'off';
+    micBtn.classList.toggle('unsupported', !SR);
+  }
+
+  /* ---------- settings modal ---------- */
+  function syncSettingsUI() {
+    setNickname.value = settings.nickname || '';
+    setCity.value = settings.city;
+    setGeo.checked = !!settings.geo;
+    if (ttsVoices.length && setVoice.options.length <= 1) populateVoiceSelect();
+    setVoice.value = settings.voiceURI || '';
+    setRate.value = settings.rate;
+    setPitch.value = settings.pitch;
+    rateVal.textContent = Number(settings.rate).toFixed(2);
+    pitchVal.textContent = Number(settings.pitch).toFixed(2);
+    updateStatusCard();
+  }
+  function openSettings() {
+    syncSettingsUI();
+    settingsModal.hidden = false;
+    document.body.classList.add('modal-open');
+    setTimeout(function () { try { setNickname.focus(); } catch (_) {} }, 30);
+  }
+  function closeSettings() {
+    settingsModal.hidden = true;
+    document.body.classList.remove('modal-open');
+  }
+  btnSettings.addEventListener('click', openSettings);
+  btnCloseSettings.addEventListener('click', closeSettings);
+  btnDoneSettings.addEventListener('click', closeSettings);
+  settingsModal.addEventListener('click', function (ev) { if (ev.target === settingsModal) closeSettings(); });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && !settingsModal.hidden) closeSettings();
+  });
+  setNickname.addEventListener('input', function () {
+    settings.nickname = setNickname.value.replace(/\s+/g, ' ').trim().slice(0, 20);
+    saveSettings();
+  });
+  setCity.addEventListener('change', function () {
+    settings.city = CITIES[setCity.value] ? setCity.value : '서울';
+    saveSettings();
+    updateStatusCard();
+    toast('기본 날씨 도시: ' + settings.city);
+  });
+  setGeo.addEventListener('change', function () {
+    settings.geo = !!setGeo.checked;
+    saveSettings();
+    updateStatusCard();
+    toast(settings.geo ? '현재 위치 우선 사용을 켰습니다.' : '기본 도시 날씨를 사용합니다.');
+  });
+  setVoice.addEventListener('change', function () {
+    settings.voiceURI = setVoice.value || '';
+    saveSettings();
+    var v = pickVoice();
+    toast(v ? ('음성: ' + v.name) : '기본 음성(자동)을 사용합니다.');
+  });
+  setRate.addEventListener('input', function () {
+    settings.rate = clamp(Number(setRate.value) || 1, 0.8, 1.5);
+    rateVal.textContent = settings.rate.toFixed(2);
+    saveSettings();
+  });
+  setPitch.addEventListener('input', function () {
+    settings.pitch = clamp(Number(setPitch.value) || 1, 0.5, 1.5);
+    pitchVal.textContent = settings.pitch.toFixed(2);
+    saveSettings();
+  });
+  btnTestVoice.addEventListener('click', function () {
+    if (!ttsSupported) { toast('이 브라우저는 음성 출력을 지원하지 않습니다.'); return; }
+    speak('안녕하세요, ' + address() + '. J.A.R.V.I.S.입니다. 현재 음성 설정으로 말하고 있습니다.');
+  });
+
+  /* ---------- Arc Reactor canvas ---------- */
+  var canvas = reactor;
+  var ctx = canvas.getContext('2d');
+  var cw = 0, ch = 0, canvDpr = 1;
+  var PAL = { idle: [56, 232, 255], listening: [52, 255, 194], speaking: [124, 243, 255] };
+  var curCol = [56, 232, 255];
+  var energy = 0.15;
+  var bump = 0;
+  function bumpEnergy() { bump = 1; }
+  function resizeCanvas() {
+    var rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    canvDpr = Math.min(window.devicePixelRatio || 1, 2);
+    cw = rect.width; ch = rect.height;
+    canvas.width = Math.round(cw * canvDpr);
+    canvas.height = Math.round(ch * canvDpr);
+    ctx.setTransform(canvDpr, 0, 0, canvDpr, 0, 0);
+  }
+  if ('ResizeObserver' in window) {
+    try { new ResizeObserver(resizeCanvas).observe(canvas); } catch (_) {}
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+  function rgba(c, a) { return 'rgba(' + (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0) + ',' + Math.max(0, Math.min(1, a)).toFixed(3) + ')'; }
+  var reducedMotion = false;
+  try { reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (_) {}
+
+  function drawReactor(now) {
+    window.requestAnimationFrame(drawReactor);
+    if (!cw || !ch) return;
+    var targetCol = PAL[appState] || PAL.idle;
+    var i;
+    for (i = 0; i < 3; i++) curCol[i] += (targetCol[i] - curCol[i]) * 0.08;
+    var targetEnergy = appState === 'idle' ? 0.16 : appState === 'listening' ? 0.85 : 0.8;
+    energy += (targetEnergy - energy) * (targetEnergy > energy ? 0.12 : 0.055);
+    bump *= 0.9;
+    if (reducedMotion) bump = 0;
+
+    var t = reducedMotion ? 8000 : now;
+    var cx = cw / 2, cy = ch / 2;
+    var R = Math.min(cw, ch) / 2;
+    var e = Math.min(1, energy + bump * 0.4);
+    var col = curCol;
+    var breath = 0.5 + 0.5 * Math.sin(t * 0.0011);
+    var speed = appState === 'listening' ? (1 + 3.6 * e) : appState === 'speaking' ? (1 + 2.4 * e) : 1;
+
+    ctx.clearRect(0, 0, cw, ch);
+
+    /* aura */
+    var aura = ctx.createRadialGradient(cx, cy, R * 0.08, cx, cy, R);
+    aura.addColorStop(0, rgba(col, 0.14 + 0.16 * e + 0.04 * breath));
+    aura.addColorStop(0.55, rgba(col, 0.04 + 0.07 * e));
+    aura.addColorStop(1, rgba(col, 0));
+    ctx.fillStyle = aura;
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+
+    /* outer hairline */
+    ctx.save();
+    ctx.strokeStyle = rgba(col, 0.18);
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, R * 0.985, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+
+    /* dashed rotating ring */
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(t * 0.00006 * speed);
+    ctx.strokeStyle = rgba(col, 0.5 + 0.25 * e);
+    ctx.lineWidth = Math.max(1.2, R * 0.009);
+    ctx.setLineDash([R * 0.028, R * 0.032]);
+    ctx.beginPath(); ctx.arc(0, 0, R * 0.93, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    /* segmented arcs counter-rotating */
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-t * 0.00011 * speed);
+    ctx.strokeStyle = rgba(col, 0.72);
+    ctx.lineWidth = Math.max(2, R * 0.017);
+    ctx.lineCap = 'round';
+    for (i = 0; i < 4; i++) {
+      var a0 = i * Math.PI / 2 + 0.18;
+      ctx.beginPath(); ctx.arc(0, 0, R * 0.845, a0, a0 + Math.PI / 2 - 0.52); ctx.stroke();
+    }
+    ctx.fillStyle = rgba(col, 0.92);
+    for (i = 0; i < 4; i++) {
+      var am = i * Math.PI / 2 + 0.09;
+      ctx.beginPath();
+      ctx.arc(Math.cos(am) * R * 0.845, Math.sin(am) * R * 0.845, Math.max(1.5, R * 0.012), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    /* tick ring */
+    ctx.save();
+    ctx.translate(cx, cy);
+    var tickN = 72;
+    for (i = 0; i < tickN; i++) {
+      var ta = (i / tickN) * Math.PI * 2 + t * 0.00002 * speed;
+      var major = i % 6 === 0;
+      var r1 = R * (major ? 0.705 : 0.728);
+      var r2 = R * 0.76;
+      ctx.strokeStyle = rgba(col, major ? (0.55 + 0.3 * e) : (0.2 + 0.2 * e));
+      ctx.lineWidth = major ? Math.max(1.2, R * 0.008) : Math.max(1, R * 0.005);
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(ta) * r1, Math.sin(ta) * r1);
+      ctx.lineTo(Math.cos(ta) * r2, Math.sin(ta) * r2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    /* waveform ring */
+    if (appState !== 'idle' || bump > 0.03) {
+      var bars = 84;
+      var baseR = R * 0.60;
+      var maxAmp = R * 0.13;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.lineCap = 'round';
+      for (i = 0; i < bars; i++) {
+        var wa = (i / bars) * Math.PI * 2 - Math.PI / 2;
+        var wv;
+        if (appState === 'listening') {
+          var pulse = 0.45 + 0.55 * Math.abs(Math.sin(t * 0.006));
+          wv = pulse * (0.5 + 0.5 * Math.sin(wa * 3 + t * 0.009)) * (0.62 + 0.38 * Math.sin(wa * 11 - t * 0.02));
+        } else {
+          wv = 0.3 + 0.7 * Math.abs(Math.sin(wa * 5 + t * 0.004) * Math.sin(wa * 2 - t * 0.006));
+          wv *= 0.72 + 0.55 * bump + 0.3 * Math.abs(Math.sin(t * 0.02 + wa * 7));
+        }
+        wv = clamp(wv, 0.06, 1.4);
+        var amp = maxAmp * (0.25 + 0.75 * e) * wv;
+        var c1 = Math.cos(wa), s1 = Math.sin(wa);
+        ctx.strokeStyle = rgba(col, 0.25 + 0.55 * Math.min(1, wv));
+        ctx.lineWidth = Math.max(1.2, R * 0.012);
+        ctx.beginPath();
+        ctx.moveTo(c1 * baseR, s1 * baseR);
+        ctx.lineTo(c1 * (baseR + amp), s1 * (baseR + amp));
+        ctx.stroke();
+        ctx.strokeStyle = rgba(col, 0.10 + 0.2 * Math.min(1, wv));
+        ctx.beginPath();
+        ctx.moveTo(c1 * baseR, s1 * baseR);
+        ctx.lineTo(c1 * (baseR - amp * 0.55), s1 * (baseR - amp * 0.55));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    /* inner hairline ring */
+    ctx.save();
+    ctx.strokeStyle = rgba(col, 0.28 + 0.2 * e);
+    ctx.lineWidth = Math.max(1, R * 0.006);
+    ctx.beginPath(); ctx.arc(cx, cy, R * 0.485, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+
+    /* reactor coils */
+    ctx.save();
+    ctx.translate(cx, cy);
+    var coils = 10;
+    var coilOuter = R * 0.455, coilInner = R * 0.30;
+    for (i = 0; i < coils; i++) {
+      var mid = (i / coils) * Math.PI * 2 + t * 0.00004 * speed;
+      var half = (Math.PI * 2 / coils) * 0.34;
+      ctx.beginPath();
+      ctx.arc(0, 0, coilOuter, mid - half, mid + half);
+      ctx.arc(0, 0, coilInner, mid + half, mid - half, true);
+      ctx.closePath();
+      ctx.fillStyle = rgba(col, 0.10 + 0.26 * e + 0.03 * breath);
+      ctx.strokeStyle = rgba(col, 0.55 + 0.35 * e);
+      ctx.lineWidth = Math.max(1, R * 0.007);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    /* core glow */
+    var coreR = R * 0.265;
+    var coreBright = 0.72 + 0.18 * e + 0.06 * breath + 0.12 * bump;
+    var core = ctx.createRadialGradient(cx, cy, 0, cx, cy, coreR * 1.28);
+    core.addColorStop(0, 'rgba(255,255,255,' + Math.min(1, 0.85 * coreBright).toFixed(3) + ')');
+    core.addColorStop(0.36, rgba(col, Math.min(1, 0.9 * coreBright)));
+    core.addColorStop(0.8, rgba(col, 0.32 * coreBright));
+    core.addColorStop(1, rgba(col, 0));
+    ctx.fillStyle = core;
+    ctx.beginPath(); ctx.arc(cx, cy, coreR * 1.28, 0, Math.PI * 2); ctx.fill();
+
+    ctx.strokeStyle = rgba(col, 0.85);
+    ctx.lineWidth = Math.max(1.5, R * 0.01);
+    ctx.beginPath(); ctx.arc(cx, cy, coreR, 0, Math.PI * 2); ctx.stroke();
+
+    /* inner triangle + center dot */
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(t * 0.00025 * speed);
+    ctx.strokeStyle = rgba(col, 0.8);
+    ctx.lineWidth = Math.max(1, R * 0.006);
+    ctx.beginPath();
+    for (i = 0; i < 3; i++) {
+      var triA = i * Math.PI * 2 / 3 - Math.PI / 2;
+      var tr = R * 0.165;
+      var tx = Math.cos(triA) * tr, ty = Math.sin(triA) * tr;
+      if (i === 0) ctx.moveTo(tx, ty); else ctx.lineTo(tx, ty);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.rotate(-t * 0.0005 * speed);
+    ctx.fillStyle = 'rgba(255,255,255,' + (0.55 + 0.35 * Math.min(1, e + bump)).toFixed(3) + ')';
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(2, R * 0.035 * (1 + 0.15 * Math.sin(t * 0.006))), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    /* orbiting particles */
+    ctx.save();
+    for (i = 0; i < 14; i++) {
+      var seed = i * 137.5 * Math.PI / 180;
+      var ang = seed + t * (0.00008 + (i % 5) * 0.00003) * speed * ((i % 2) ? -1 : 1);
+      var rad = R * (0.52 + 0.42 * ((i * 37) % 100) / 100);
+      var pa = 0.18 + 0.35 * Math.abs(Math.sin(t * 0.001 + i));
+      ctx.fillStyle = rgba(col, pa);
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad, Math.max(0.8, R * 0.007), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  window.requestAnimationFrame(drawReactor);
+
+  /* ---------- init ---------- */
+  function init() {
+    var greet = '안녕하세요, ' + address() + '. 무엇을 도와드릴까요?';
+    showResponse(greet);
+    addLog('jarvis', greet);
+    updateStatusCard();
+    syncSettingsUI();
+    if (!SR) {
+      showNotice('이 브라우저는 음성 인식을 지원하지 않습니다. 아래 입력창에 명령을 입력해 주세요.', true);
+    } else if (!ttsSupported) {
+      showNotice('이 브라우저는 음성 출력을 지원하지 않습니다. 응답은 텍스트로 표시됩니다.', false);
+    }
+    if (ttsSupported) { try { window.speechSynthesis.getVoices(); } catch (_) {} }
+  }
+
+  /* small public hook for debugging/automation (no network) */
+  window.JARVIS = {
+    run: function (text, source) { return handleCommand(text, source || 'text'); },
+    getState: function () { return appState; },
+    getTodos: function () { return todos.slice(); },
+    getSettings: function () { return Object.assign({}, settings); },
+    getWeather: function () { return weatherData; }
+  };
+
+  init();
+})();
+</script>
+</body>
+</html>
