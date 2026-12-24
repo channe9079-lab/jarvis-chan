@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="자비스 아크 리액터 아이콘">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="46%" r="72%">
+      <stop offset="0" stop-color="#0b2a4a"/>
+      <stop offset="0.55" stop-color="#061426"/>
+      <stop offset="1" stop-color="#030914"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".95"/>
+      <stop offset=".35" stop-color="#7cf3ff" stop-opacity=".8"/>
+      <stop offset=".75" stop-color="#38e8ff" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#38e8ff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g fill="none" stroke="#38e8ff" stroke-linecap="round">
+    <circle cx="256" cy="256" r="224" stroke-width="3" stroke-opacity=".25"/>
+    <circle cx="256" cy="256" r="196" stroke-width="4" stroke-opacity=".4" stroke-dasharray="14 12"/>
+    <g stroke-width="16" stroke-opacity=".9">
+      <path d="M256 56 A200 200 0 0 1 397 115"/>
+      <path d="M456 256 A200 200 0 0 1 397 397"/>
+      <path d="M256 456 A200 200 0 0 1 115 397"/>
+      <path d="M56 256 A200 200 0 0 1 115 115"/>
+    </g>
+    <circle cx="256" cy="256" r="120" stroke-width="6" stroke-opacity=".55"/>
+    <g stroke-width="10" stroke-opacity=".7">
+      <path d="M256 156 A100 100 0 0 1 337 194"/>
+      <path d="M356 256 A100 100 0 0 1 337 318"/>
+      <path d="M256 356 A100 100 0 0 1 175 318"/>
+      <path d="M156 256 A100 100 0 0 1 175 194"/>
+    </g>
+    <circle cx="256" cy="256" r="86" stroke-width="5" stroke-opacity=".8"/>
+    <path d="M256 204 L301 282 L211 282 Z" stroke-width="5" stroke-opacity=".85"/>
+  </g>
+  <circle cx="256" cy="256" r="100" fill="url(#glow)" opacity=".9"/>
+  <circle cx="256" cy="256" r="52" fill="none" stroke="#7cf3ff" stroke-width="5" opacity=".9"/>
+  <circle cx="256" cy="256" r="26" fill="#eafcff"/>
+</svg>

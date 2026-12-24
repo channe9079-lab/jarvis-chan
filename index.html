@@ -4,9 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#030914">
-<meta name="description" content="유료 API 없이 브라우저 내장 음성 엔진만으로 동작하는 무료 J.A.R.V.I.S. 스타일 음성 비서 HUD">
-<title>J.A.R.V.I.S. — 무료 음성 비서 HUD</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23030914' stroke='%2338e8ff' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='14' fill='none' stroke='%2338e8ff' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%237cf3ff'/%3E%3C/svg%3E">
+<meta name="description" content="유료 API 없이 브라우저 내장 음성 엔진만으로 동작하는 무료 한국어 음성 비서. 클라우드 동기화와 홈 화면 앱 설치를 지원합니다.">
+<title>자비스 — 무료 클라우드 음성 비서</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="자비스">
 <style>
   :root{
     --bg0:#030914; --bg1:#071426;
@@ -74,6 +80,7 @@
   @keyframes slowSpin{ to{ transform: rotate(360deg); } }
   .brand-text{ min-width:0; }
   .brand-name{ font-family:var(--mono); font-weight:700; letter-spacing:.22em; font-size:16px; color:#eafcff; text-shadow:0 0 12px rgba(56,232,255,.55); white-space:nowrap; }
+  .brand-en{ font-size:.62em; font-weight:600; letter-spacing:.14em; color:#6cc9e6; opacity:.75; }
   .brand-sub{ font-family:var(--mono); font-size:9.5px; letter-spacing:.2em; color:var(--dim2); white-space:nowrap; }
   .top-right{ display:flex; align-items:center; gap:8px; min-width:0; }
   .clock-inline{ font-family:var(--mono); font-size:14px; color:#bfeeff; letter-spacing:.06em; white-space:nowrap; opacity:.9; font-variant-numeric: tabular-nums; }
@@ -89,6 +96,18 @@
   .icon-btn:hover{ background:rgba(14,42,72,.85); border-color:rgba(56,232,255,.65); box-shadow:0 0 14px rgba(56,232,255,.25); }
   .icon-btn:active{ transform:scale(.94); }
   .icon-btn.sm{ width:32px; height:32px; border-radius:8px; }
+  .cloud-pill{ display:inline-flex; align-items:center; gap:6px; font-family:var(--mono); font-size:10px; letter-spacing:.08em; padding:5px 10px 5px 8px; border:1px solid rgba(56,232,255,.3); border-radius:999px; background:rgba(6,20,40,.65); color:#bfeeff; white-space:nowrap; transition: border-color .2s, box-shadow .2s; }
+  .cloud-pill:hover{ border-color:rgba(56,232,255,.7); box-shadow:0 0 12px rgba(56,232,255,.22); }
+  .cloud-pill svg{ width:13px; height:13px; flex:none; }
+  .cloud-pill i{ width:6px; height:6px; border-radius:50%; background:var(--dim2); flex:none; }
+  .cloud-pill[data-sync="synced"]{ border-color:rgba(52,255,194,.55); color:#c9ffef; }
+  .cloud-pill[data-sync="synced"] i{ background:var(--mint); box-shadow:0 0 8px var(--mint); }
+  .cloud-pill[data-sync="syncing"]{ border-color:rgba(56,232,255,.6); color:#eafcff; }
+  .cloud-pill[data-sync="syncing"] i{ background:var(--cyan); box-shadow:0 0 8px var(--cyan); animation: blink .9s ease-in-out infinite; }
+  .cloud-pill[data-sync="offline"]{ border-color:rgba(255,200,87,.5); color:#ffe0a3; }
+  .cloud-pill[data-sync="offline"] i{ background:var(--amber); box-shadow:0 0 8px var(--amber); }
+  .cloud-pill[data-sync="error"]{ border-color:rgba(255,93,115,.6); color:#ffc2cb; }
+  .cloud-pill[data-sync="error"] i{ background:var(--danger); box-shadow:0 0 8px var(--danger); }
 
   /* ---------- layout ---------- */
   .layout{ display:grid; grid-template-columns:300px minmax(0,1fr) 330px; grid-template-areas:"left center right"; gap:clamp(12px,1.4vw,20px); align-items:start; }
@@ -278,8 +297,8 @@
   .field{ display:flex; flex-direction:column; gap:6px; min-width:0; }
   .field > span{ font-size:12px; color:#9fe9ff; display:flex; justify-content:space-between; align-items:baseline; letter-spacing:.02em; }
   .field > span b{ font-family:var(--mono); font-weight:500; color:var(--cyan); font-size:12px; }
-  .field input[type="text"], .field select{ width:100%; background:rgba(3,12,26,.85); border:1px solid rgba(56,232,255,.25); border-radius:6px; padding:9px 10px; color:#eafcff; font-size:13px; outline:none; }
-  .field input[type="text"]:focus, .field select:focus{ border-color:rgba(56,232,255,.7); box-shadow:0 0 0 3px rgba(56,232,255,.1); }
+  .field input[type="text"], .field input[type="password"], .field select{ width:100%; background:rgba(3,12,26,.85); border:1px solid rgba(56,232,255,.25); border-radius:6px; padding:9px 10px; color:#eafcff; font-size:13px; outline:none; }
+  .field input[type="text"]:focus, .field input[type="password"]:focus, .field select:focus{ border-color:rgba(56,232,255,.7); box-shadow:0 0 0 3px rgba(56,232,255,.1); }
   .field select option, .field select optgroup{ background:#071426; color:#eafcff; }
   .field em{ font-style:normal; font-size:11px; color:var(--dim2); line-height:1.5; }
   .field input[type="range"]{ width:100%; accent-color:var(--cyan); height:22px; }
@@ -290,7 +309,23 @@
   .btn{ appearance:none; border:1px solid rgba(56,232,255,.5); background:linear-gradient(180deg, rgba(23,84,134,.9), rgba(9,38,70,.92)); color:#eafcff; padding:10px 16px; border-radius:7px; font-size:13px; transition: all .18s; }
   .btn:hover{ box-shadow:0 0 14px rgba(56,232,255,.3); border-color:#7cf3ff; }
   .btn.ghost{ background:rgba(56,232,255,.06); border-color:rgba(56,232,255,.28); }
+  .btn.sm{ padding:8px 11px; font-size:12px; }
   .modal-note{ margin:2px 0 0; font-size:11px; color:var(--dim2); line-height:1.55; border-top:1px dashed rgba(56,232,255,.16); padding-top:10px; }
+  .modal-h2{ margin:4px 0 0; display:flex; align-items:center; gap:8px; font-family:var(--mono); font-size:11.5px; letter-spacing:.14em; color:#7fe4ff; }
+  .modal-h2::before{ content:""; width:12px; height:2px; background:var(--cyan); box-shadow:0 0 8px var(--cyan); flex:none; }
+  .cloud-box{ border:1px solid rgba(56,232,255,.18); border-radius:8px; padding:10px 10px 11px; background:rgba(56,232,255,.035); display:flex; flex-direction:column; gap:10px; }
+  .cloud-status{ display:flex; align-items:flex-start; gap:8px; font-size:12px; color:#cfeefc; line-height:1.5; }
+  .cloud-status i{ width:8px; height:8px; border-radius:50%; background:var(--dim2); flex:none; margin-top:4px; }
+  .cloud-status b{ display:block; font-size:12.5px; color:#eafcff; font-weight:600; }
+  .cloud-status span{ display:block; font-size:11px; color:var(--dim); }
+  .cloud-status[data-sync="synced"] i{ background:var(--mint); box-shadow:0 0 8px var(--mint); }
+  .cloud-status[data-sync="syncing"] i{ background:var(--cyan); box-shadow:0 0 8px var(--cyan); animation: blink .9s ease-in-out infinite; }
+  .cloud-status[data-sync="offline"] i{ background:var(--amber); box-shadow:0 0 8px var(--amber); }
+  .cloud-status[data-sync="error"] i{ background:var(--danger); box-shadow:0 0 8px var(--danger); }
+  .cloud-actions{ display:flex; flex-wrap:wrap; gap:8px; }
+  .cloud-sep{ border:0; border-top:1px dashed rgba(56,232,255,.16); margin:2px 0; }
+  .cloud-how{ font-size:11px; color:var(--dim2); line-height:1.6; }
+  .cloud-how b{ color:#9fe9ff; font-weight:600; }
 
   @media (max-width: 960px){
     .page{ padding-bottom:calc(136px + env(safe-area-inset-bottom)); }
@@ -300,6 +335,7 @@
     .brand-sub{ display:none; }
     .clock-inline{ display:none; }
     .status-pill{ padding:5px 8px; font-size:9px; letter-spacing:.1em; }
+    .cloud-pill{ padding:5px 8px 5px 7px; font-size:9px; letter-spacing:.02em; }
     .card{ padding:11px 11px; }
     .field-row{ grid-template-columns:1fr; }
     .check{ padding-top:0; }
@@ -320,6 +356,8 @@
     .brand-mark{ width:28px; height:28px; }
     .brand-name{ font-size:13.5px; letter-spacing:.14em; }
     .status-pill{ padding:4px 7px; font-size:8.5px; letter-spacing:.06em; }
+    .cloud-pill{ padding:4px 7px; font-size:8.5px; }
+    .cloud-pill svg{ display:none; }
     .icon-btn{ width:34px; height:34px; }
     .top-right{ gap:6px; }
     .wx-grid{ gap:4px; }
@@ -347,13 +385,17 @@
         <path d="M24 3v6M24 39v6M3 24h6M39 24h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
       </svg>
       <div class="brand-text">
-        <div class="brand-name">J.A.R.V.I.S.</div>
-        <div class="brand-sub">FREE VOICE ASSISTANT · HUD</div>
+        <div class="brand-name">자비스 <span class="brand-en">J.A.R.V.I.S.</span></div>
+        <div class="brand-sub">무료 클라우드 음성 비서</div>
       </div>
     </div>
     <div class="top-right">
       <span class="clock-inline" id="topClock" aria-hidden="true">--:--:--</span>
-      <span class="status-pill" id="statusPill"><i></i><span id="statusPillText">STANDBY</span></span>
+      <button class="cloud-pill" id="cloudPill" type="button" data-sync="local" aria-label="클라우드 동기화 상태: 이 기기 저장. 눌러서 동기화 설정 열기" title="클라우드 동기화 설정">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+        <i aria-hidden="true"></i><span id="cloudPillText">이 기기 저장</span>
+      </button>
+      <span class="status-pill" id="statusPill"><i></i><span id="statusPillText">대기 중</span></span>
       <button class="icon-btn" id="btnSettings" type="button" aria-label="설정 열기" title="설정">
         <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3.2"/>
@@ -367,9 +409,9 @@
     <!-- LEFT · 정보 패널 -->
     <aside class="side left" aria-label="정보 패널">
       <section class="card" aria-labelledby="hStatus">
-        <div class="card-h"><span class="bar"></span><h2 id="hStatus">SYSTEM STATUS</h2><span class="tag live">시스템</span></div>
+        <div class="card-h"><span class="bar"></span><h2 id="hStatus">시스템 상태</h2><span class="tag live">실시간</span></div>
         <dl class="kv">
-          <dt>상태</dt><dd id="sysState">STANDBY</dd>
+          <dt>상태</dt><dd id="sysState">대기 중</dd>
           <dt>음성 인식 (STT)</dt><dd id="sysStt">—</dd>
           <dt>음성 출력 (TTS)</dt><dd id="sysTts">—</dd>
           <dt>음성 엔진</dt><dd id="sysVoices">—</dd>
@@ -379,23 +421,23 @@
       </section>
 
       <section class="card" aria-labelledby="hClock">
-        <div class="card-h"><span class="bar"></span><h2 id="hClock">LOCAL TIME</h2><span class="tag">시각</span></div>
+        <div class="card-h"><span class="bar"></span><h2 id="hClock">현재 시각</h2><span class="tag">로컬</span></div>
         <div class="clock-big" id="bigClock">--:--<small>--</small></div>
         <div class="clock-date" id="bigDate">—</div>
       </section>
 
       <section class="card" aria-labelledby="hWeather">
-        <div class="card-h"><span class="bar"></span><h2 id="hWeather">WEATHER</h2><span class="tag">날씨 · 무료</span></div>
+        <div class="card-h"><span class="bar"></span><h2 id="hWeather">날씨</h2><span class="tag">무료 API</span></div>
         <div id="weatherWidget"><div class="wx-empty">아직 조회하지 않았습니다.<br><span>“날씨”라고 말하거나 아래 버튼을 눌러 보세요.</span></div></div>
       </section>
 
       <section class="card" aria-labelledby="hTimers">
-        <div class="card-h"><span class="bar"></span><h2 id="hTimers">TIMERS</h2><span class="tag">타이머</span></div>
+        <div class="card-h"><span class="bar"></span><h2 id="hTimers">타이머</h2><span class="tag" id="timerCountTag">0개</span></div>
         <div id="timerList"><div class="wx-empty">활성 타이머가 없습니다.<br><span>“타이머 5분”처럼 말해 보세요.</span></div></div>
       </section>
 
       <section class="card" aria-labelledby="hLog">
-        <div class="card-h"><span class="bar"></span><h2 id="hLog">CONVERSATION LOG</h2><span class="tag">로그</span></div>
+        <div class="card-h"><span class="bar"></span><h2 id="hLog">대화 기록</h2><span class="tag">최근 40개</span></div>
         <ul class="log-list" id="logList" aria-live="polite"></ul>
       </section>
     </aside>
@@ -419,8 +461,8 @@
         <button class="chip" type="button" data-cmd="도움말">도움말</button>
       </div>
 
-      <section class="card response" id="responseCard" aria-live="polite" aria-label="J.A.R.V.I.S. 응답">
-        <div class="resp-h"><span class="resp-tag">J.A.R.V.I.S.</span><span class="resp-time" id="respTime">--:--</span></div>
+      <section class="card response" id="responseCard" aria-live="polite" aria-label="자비스 응답">
+        <div class="resp-h"><span class="resp-tag">자비스 응답</span><span class="resp-time" id="respTime">--:--</span></div>
         <p class="resp-text" id="respText">안녕하세요, 사용자님. 무엇을 도와드릴까요?</p>
         <div class="resp-extra" id="respExtra" hidden></div>
       </section>
@@ -429,24 +471,24 @@
     <!-- RIGHT · 할 일 & 브리핑 패널 -->
     <aside class="side right" aria-label="할 일 및 브리핑 패널">
       <section class="card" aria-labelledby="hTodo">
-        <div class="card-h"><span class="bar"></span><h2 id="hTodo">TO-DO LIST</h2><span class="tag" id="todoCount">0/0</span></div>
+        <div class="card-h"><span class="bar"></span><h2 id="hTodo">할 일 목록</h2><span class="tag" id="todoCount">0/0</span></div>
         <form class="todo-add" id="todoForm" autocomplete="off">
           <input id="todoInput" type="text" maxlength="80" placeholder="새 할 일을 입력하세요" aria-label="새 할 일">
           <button type="submit" aria-label="할 일 추가" title="추가">+</button>
         </form>
         <ul class="todo-list" id="todoList"></ul>
-        <div class="todo-foot"><span id="todoSummary">남은 할 일 0개</span><span>localStorage</span></div>
+        <div class="todo-foot"><span id="todoSummary">남은 할 일 0개</span><span id="storageFoot">이 기기 저장</span></div>
       </section>
 
       <section class="card" aria-labelledby="hMemo">
-        <div class="card-h"><span class="bar"></span><h2 id="hMemo">BRIEFING MEMO</h2><span class="tag">브리핑 메모</span></div>
+        <div class="card-h"><span class="bar"></span><h2 id="hMemo">브리핑 메모</h2><span class="tag">아침 브리핑용</span></div>
         <textarea class="memo-area" id="memoInput" rows="4" maxlength="500" placeholder="아침 인사말이나 브리핑에 함께 읽을 메모를 적어 주세요. (예: 오늘도 좋은 하루 시작!)" aria-label="브리핑 메모"></textarea>
         <div class="memo-foot"><span>“브리핑” 실행 시 함께 읽어 드립니다</span><span class="memo-saved" id="memoSaved">저장됨 ✓</span></div>
       </section>
 
       <section class="card tip" aria-label="사용 팁">
-        <b>TIP</b> · 코어를 탭하면 바로 듣기 시작, 말하는 중 코어를 탭하면 즉시 중지합니다.<br>
-        <b>FREE</b> · 유료 API 키 없이 브라우저 내장 음성 엔진과 무료 날씨 API만 사용합니다. 데이터는 이 기기에만 저장됩니다.
+        <b>팁</b> · 코어를 탭하면 바로 듣기 시작하고, 말하는 중 코어를 탭하면 즉시 멈춥니다.<br>
+        <b>무료</b> · 유료 API 키 없이 브라우저 내장 음성 엔진과 무료 날씨 API만 씁니다. 설정에서 클라우드 동기화를 연결하면 여러 기기에서 같은 할 일·메모·설정을 쓸 수 있습니다.
       </section>
     </aside>
   </main>
@@ -486,7 +528,7 @@
 <div class="modal-backdrop" id="settingsModal" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <div class="modal-h">
-      <h2 id="settingsTitle">설정 <span>SETTINGS</span></h2>
+      <h2 id="settingsTitle">설정</h2>
       <button class="icon-btn sm" id="btnCloseSettings" type="button" aria-label="설정 닫기" title="닫기">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
       </button>
@@ -503,8 +545,9 @@
           <select id="setCity">
             <option value="서울">서울</option>
             <option value="부산">부산</option>
-            <option value="도쿄">도쿄</option>
             <option value="후쿠오카">후쿠오카</option>
+            <option value="구루메">구루메</option>
+            <option value="도쿄">도쿄</option>
           </select>
         </label>
         <label class="check">
@@ -513,7 +556,7 @@
         </label>
       </div>
       <label class="field">
-        <span>음성 (Voice)</span>
+        <span>음성</span>
         <select id="setVoice">
           <option value="">자동 (한국어 음성 우선)</option>
         </select>
@@ -533,7 +576,51 @@
         <button class="btn ghost" id="btnTestVoice" type="button">테스트 발화</button>
         <button class="btn" id="btnDoneSettings" type="button">완료</button>
       </div>
-      <p class="modal-note">전체 무료 · 브라우저 내장 음성 엔진 · 데이터는 내 기기(localStorage)에만 저장</p>
+
+      <h3 class="modal-h2" id="cloudSection">클라우드 동기화</h3>
+      <div class="cloud-box">
+        <div class="cloud-status" id="cloudStatus" data-sync="local">
+          <i aria-hidden="true"></i>
+          <div><b id="cloudStatusTitle">이 기기 저장</b><span id="cloudStatusText">아직 클라우드에 연결되지 않았습니다. 이 기기에만 저장됩니다.</span></div>
+        </div>
+        <div class="cloud-actions">
+          <button class="btn sm" id="btnSyncNow" type="button">지금 동기화</button>
+          <button class="btn sm ghost" id="btnCopyLink" type="button">동기화 링크 복사</button>
+          <button class="btn sm ghost" id="btnExportJson" type="button">JSON 백업 다운로드</button>
+          <button class="btn sm ghost" id="btnImportJson" type="button">JSON 불러오기</button>
+          <input type="file" id="importFile" accept="application/json,.json" hidden>
+        </div>
+        <hr class="cloud-sep">
+        <label class="field">
+          <span>방법 1 · Google Drive 자동 동기화 (Apps Script 주소)</span>
+          <input id="setSyncUrl" type="text" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false">
+          <em>본인 Google Drive에 만든 비공개 파일에 동기화합니다. 100% 무료이며, 주소는 이 기기에만 저장됩니다.</em>
+        </label>
+        <label class="field">
+          <span>동기화 PIN (선택)</span>
+          <input id="setSyncPin" type="password" placeholder="비워도 됨 · Apps Script에 PIN을 넣었다면 같은 값" autocomplete="off" spellcheck="false">
+          <em>PIN과 동기화 주소는 백업 파일·동기화 링크·클라우드 데이터에 포함되지 않습니다.</em>
+        </label>
+        <hr class="cloud-sep">
+        <label class="field">
+          <span>방법 2 · GitHub 비밀 Gist 자동 동기화 (토큰)</span>
+          <input id="setGistToken" type="password" placeholder="gist 권한만 있는 토큰 (ghp_… 또는 github_pat_…)" autocomplete="off" spellcheck="false">
+          <em>Fine-grained 토큰에서 <b>Gists: Read and write</b>만 허용하면 됩니다. 토큰은 이 브라우저에만 저장됩니다.</em>
+        </label>
+        <label class="field">
+          <span>비밀 Gist ID (선택)</span>
+          <input id="setGistId" type="text" placeholder="비워 두면 첫 저장 때 자동 생성" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="cloud-actions">
+          <button class="btn sm" id="btnSaveSync" type="button">연결 저장</button>
+          <button class="btn sm ghost" id="btnClearSync" type="button">연결 해제</button>
+        </div>
+        <p class="cloud-how">
+          <b>방법 3 · 설정 없이 옮기기</b> — <b>동기화 링크 복사</b>를 눌러 다른 기기에서 열면 할 일·메모·설정이 바로 반영됩니다. 링크의 데이터는 주소의 # 뒤에만 담기며 서버로 전송되지 않습니다.<br>
+          <b>Google Drive 설정</b> — 프로젝트에 <b>google-apps-script/Code.gs</b>를 붙여넣고 웹 앱으로 배포한 뒤 주소를 위에 넣으세요. 자세한 순서는 README에 있습니다.
+        </p>
+      </div>
+      <p class="modal-note">전체 무료 · 브라우저 내장 음성 엔진 · 기본 저장은 이 기기 · 클라우드 연결 시 본인 계정(Drive 또는 비밀 Gist)에만 동기화</p>
     </div>
   </div>
 </div>
@@ -572,13 +659,14 @@
   }
 
   /* ---------- constants ---------- */
-  var STORE = { settings: 'jarvis.settings.v1', todos: 'jarvis.todos.v1', memo: 'jarvis.memo.v1' };
+  var STORE = { settings: 'jarvis.settings.v1', todos: 'jarvis.todos.v1', memo: 'jarvis.memo.v1', updatedAt: 'jarvis.updatedAt.v1', sync: 'jarvis.sync.v1' };
   var DEFAULT_SETTINGS = { nickname: '', city: '서울', geo: true, voiceURI: '', rate: 1, pitch: 1 };
   var CITIES = {
     '서울': { name: '서울', lat: 37.5665, lon: 126.978, tz: 'Asia/Seoul' },
     '부산': { name: '부산', lat: 35.1796, lon: 129.0756, tz: 'Asia/Seoul' },
-    '도쿄': { name: '도쿄', lat: 35.6762, lon: 139.6503, tz: 'Asia/Tokyo' },
-    '후쿠오카': { name: '후쿠오카', lat: 33.5902, lon: 130.4017, tz: 'Asia/Tokyo' }
+    '후쿠오카': { name: '후쿠오카', lat: 33.5902, lon: 130.4017, tz: 'Asia/Tokyo' },
+    '구루메': { name: '구루메', lat: 33.3193, lon: 130.5083, tz: 'Asia/Tokyo' },
+    '도쿄': { name: '도쿄', lat: 35.6762, lon: 139.6503, tz: 'Asia/Tokyo' }
   };
   var WMO = {
     0: '맑음', 1: '대체로 맑음', 2: '구름 조금', 3: '흐림', 45: '안개', 48: '안개',
@@ -597,7 +685,7 @@
   settings.geo = !!settings.geo;
   if (typeof settings.nickname !== 'string') settings.nickname = '';
   if (typeof settings.voiceURI !== 'string') settings.voiceURI = '';
-  function saveSettings() { saveJSON(STORE.settings, settings); }
+  function saveSettings() { saveJSON(STORE.settings, settings); markLocalChange(); }
   function address() {
     var n = String(settings.nickname || '').trim();
     if (!n) return '사용자님';
@@ -655,6 +743,25 @@
   var rateVal = $('#rateVal');
   var pitchVal = $('#pitchVal');
   var voiceNote = $('#voiceNote');
+  var cloudPill = $('#cloudPill');
+  var cloudPillText = $('#cloudPillText');
+  var cloudStatus = $('#cloudStatus');
+  var cloudStatusTitle = $('#cloudStatusTitle');
+  var cloudStatusText = $('#cloudStatusText');
+  var storageFoot = $('#storageFoot');
+  var timerCountTag = $('#timerCountTag');
+  var setSyncUrl = $('#setSyncUrl');
+  var setSyncPin = $('#setSyncPin');
+  var setGistToken = $('#setGistToken');
+  var setGistId = $('#setGistId');
+  var btnSyncNow = $('#btnSyncNow');
+  var btnCopyLink = $('#btnCopyLink');
+  var btnExportJson = $('#btnExportJson');
+  var btnImportJson = $('#btnImportJson');
+  var importFile = $('#importFile');
+  var btnSaveSync = $('#btnSaveSync');
+  var btnClearSync = $('#btnClearSync');
+  var cloudSection = $('#cloudSection');
 
   /* ---------- time ---------- */
   function fmtClock(d) { return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds()); }
@@ -684,9 +791,9 @@
 
   /* ---------- state ---------- */
   var STATE_META = {
-    idle: { pill: 'STANDBY', label: '대기 중', sub: '코어를 탭하거나 마이크 버튼을 누르면 음성 명령을 듣습니다' },
-    listening: { pill: 'LISTENING', label: '듣는 중…', sub: '명령을 말씀해 주세요…' },
-    speaking: { pill: 'SPEAKING', label: '말하는 중…', sub: '코어를 탭하면 즉시 음성 출력을 멈춥니다' }
+    idle: { pill: '대기 중', label: '대기 중', sub: '코어를 탭하거나 마이크 버튼을 누르면 음성 명령을 듣습니다' },
+    listening: { pill: '듣는 중', label: '듣는 중…', sub: '명령을 말씀해 주세요…' },
+    speaking: { pill: '말하는 중', label: '말하는 중…', sub: '코어를 탭하면 즉시 음성 출력을 멈춥니다' }
   };
   var appState = 'idle';
   function setState(next) {
@@ -725,8 +832,16 @@
   /* ---------- speech synthesis (TTS) ---------- */
   var ttsSupported = ('speechSynthesis' in window) && (typeof SpeechSynthesisUtterance !== 'undefined');
   var ttsVoices = [];
+  var koVoiceWarned = false;
+  var NO_KO_VOICE_MSG = '한국어 음성을 찾지 못했습니다. 기기 음성 설정에서 한국어 음성을 추가하면 더 자연스럽게 읽습니다.';
   function koVoices() {
     return ttsVoices.filter(function (v) { return /^ko([-_]|$)/i.test(v.lang || ''); });
+  }
+  function warnIfNoKoreanVoice() {
+    if (!ttsSupported || koVoiceWarned || !ttsVoices.length) return;
+    if (koVoices().length) return;
+    koVoiceWarned = true;
+    try { showNotice(NO_KO_VOICE_MSG, false); } catch (_) {}
   }
   function populateVoiceSelect() {
     var current = settings.voiceURI || '';
@@ -765,9 +880,9 @@
     }
     sel.value = current;
     if (voiceNote) {
-      voiceNote.textContent = ttsVoices.length
-        ? ('음성 ' + ttsVoices.length + '개 감지 · 한국어 음성 ' + ko.length + '개. 선택한 음성은 이 기기에만 저장됩니다.')
-        : '아직 음성 목록을 불러오지 못했습니다. 브라우저가 음성 목록을 준비하면 자동으로 표시됩니다.';
+      if (!ttsVoices.length) voiceNote.textContent = '아직 음성 목록을 불러오지 못했습니다. 브라우저가 음성 목록을 준비하면 자동으로 표시됩니다.';
+      else if (!ko.length) voiceNote.textContent = NO_KO_VOICE_MSG;
+      else voiceNote.textContent = '음성 ' + ttsVoices.length + '개 감지 · 한국어 음성 ' + ko.length + '개. 한국어 음성을 자동으로 우선 선택합니다. 선택한 음성은 이 기기에만 저장됩니다.';
     }
   }
   function pickVoice() {
@@ -777,25 +892,42 @@
     }
     var ko = koVoices();
     if (!ko.length) return null;
-    var g = ko.filter(function (v) { return /google/i.test(v.name); })[0];
-    if (g) return g;
-    return ko[0];
+    var best = ko[0], bestScore = -1;
+    ko.forEach(function (v) {
+      var name = String(v.name || '');
+      var score = /^ko[-_]KR$/i.test(String(v.lang || '')) ? 10 : 5;
+      if (/google/i.test(name)) score += 40;
+      else if (/samsung/i.test(name)) score += 36;
+      else if (/heami|sunhi|sun-hi/i.test(name)) score += 32;
+      else if (/yuna|yoona|sora|kyuri/i.test(name)) score += 32;
+      else if (/microsoft/i.test(name)) score += 20;
+      if (v.localService) score += 2;
+      if (v.default) score += 1;
+      if (score > bestScore) { bestScore = score; best = v; }
+    });
+    return best;
   }
   function loadVoices() {
     if (!ttsSupported) return;
     var list = [];
     try { list = window.speechSynthesis.getVoices() || []; } catch (_) { list = []; }
     if (!list.length) return;
-    ttsVoices = Array.prototype.slice.call(list);
+    var next = Array.prototype.slice.call(list);
+    var same = next.length === ttsVoices.length && next.every(function (v, i) { return ttsVoices[i] && ttsVoices[i].voiceURI === v.voiceURI; });
+    if (same) return;
+    ttsVoices = next;
     populateVoiceSelect();
     updateStatusCard();
+    warnIfNoKoreanVoice();
   }
   if (ttsSupported) {
     loadVoices();
     try { window.speechSynthesis.addEventListener('voiceschanged', loadVoices); }
     catch (_) { try { window.speechSynthesis.onvoiceschanged = loadVoices; } catch (__) {} }
-    setTimeout(loadVoices, 300);
-    setTimeout(loadVoices, 1200);
+    [120, 350, 800, 1600, 3000, 5000].forEach(function (ms) { setTimeout(loadVoices, ms); });
+    ['pointerdown', 'touchstart', 'keydown'].forEach(function (evt) {
+      window.addEventListener(evt, function () { if (!ttsVoices.length) loadVoices(); }, { passive: true });
+    });
   }
 
   var speakGen = 0;
@@ -828,6 +960,7 @@
   }
   function speak(text) {
     if (!ttsSupported) { setState('idle'); return; }
+    if (!ttsVoices.length) { try { loadVoices(); } catch (_) {} }
     var chunks = splitChunks(text);
     var gen = ++speakGen;
     speakQueue = chunks;
@@ -973,7 +1106,7 @@
     if (!logs.length) { logList.innerHTML = '<li class="log-empty">아직 대화가 없습니다.</li>'; return; }
     var html = '';
     logs.forEach(function (it) {
-      var name = it.who === 'user' ? 'YOU' : it.who === 'sys' ? 'SYSTEM' : 'J.A.R.V.I.S.';
+      var name = it.who === 'user' ? '나' : it.who === 'sys' ? '시스템' : '자비스';
       html += '<li class="log-item ' + it.who + '">' +
         '<div class="log-meta"><span>' + name + '</span><time>' + fmtHM(it.at) + '</time></div>' +
         '<p>' + escapeHtml(it.text) + '</p></li>';
@@ -1040,13 +1173,12 @@
   function speakTemp(c) { return c < 0 ? ('영하 ' + Math.abs(c) + '도') : (c + '도'); }
   function weatherSpeech(w) {
     var lead = w.place === '현재 위치' ? '현재 위치의 날씨입니다. ' : (w.place + '의 현재 날씨입니다. ');
-    var s = lead + '현재 ' + w.desc + ', 기온은 ' + speakTemp(w.temp) + '입니다. ';
-    s += '최고 기온 ' + speakTemp(w.tmax) + ', 최저 기온 ' + speakTemp(w.tmin);
-    if (w.pop !== null && w.pop !== undefined) s += ', 강수확률은 ' + w.pop + '퍼센트';
-    s += '입니다.';
+    var s = lead + '지금은 ' + w.desc + '이고, 기온은 ' + speakTemp(w.temp) + '입니다. ';
+    s += '오늘 최고 기온은 ' + speakTemp(w.tmax) + ', 최저 기온은 ' + speakTemp(w.tmin) + '입니다.';
+    if (w.pop !== null && w.pop !== undefined) s += ' 강수확률은 ' + w.pop + '퍼센트입니다.';
     var rainy = (w.code >= 51 && w.code <= 67) || (w.code >= 80 && w.code <= 82) || w.code >= 95 || (w.code >= 71 && w.code <= 77);
-    if (w.pop !== null && w.pop !== undefined && w.pop >= 50) s += ' 비 소식이 있으니 우산을 챙기시는 것이 좋겠습니다.';
-    else if (rainy) s += ' 비나 눈이 올 수 있으니 우산을 챙기시는 것이 좋겠습니다.';
+    if (w.pop !== null && w.pop !== undefined && w.pop >= 50) s += ' 비 소식이 있으니 우산을 챙기는 것이 좋겠습니다.';
+    else if (rainy) s += ' 비나 눈이 올 수 있으니 우산을 챙기는 것이 좋겠습니다.';
     return s;
   }
   function weatherPills(w) {
@@ -1139,7 +1271,7 @@
       return { id: t.id || uid(), text: String(t.text).slice(0, 120), done: !!t.done, createdAt: Number(t.createdAt) || Date.now() };
     });
   }
-  function saveTodos() { saveJSON(STORE.todos, todos); }
+  function saveTodos() { saveJSON(STORE.todos, todos); markLocalChange(); }
   function renderTodos() {
     var doneCount = todos.filter(function (t) { return t.done; }).length;
     todoCountEl.textContent = doneCount + '/' + todos.length;
@@ -1203,6 +1335,7 @@
     clearTimeout(memoTimer);
     memoTimer = setTimeout(function () {
       saveText(STORE.memo, memoInput.value);
+      markLocalChange();
       memoSaved.classList.add('show');
       setTimeout(function () { memoSaved.classList.remove('show'); }, 1300);
     }, 250);
@@ -1251,6 +1384,7 @@
     return parts.join(' ') || (secs + '초');
   }
   function renderTimers() {
+    if (timerCountTag) timerCountTag.textContent = timers.length + '개';
     if (!timers.length) {
       timerList.innerHTML = '<div class="wx-empty">활성 타이머가 없습니다.<br><span>“타이머 5분”처럼 말해 보세요.</span></div>';
       return;
@@ -1391,7 +1525,7 @@
 
   function doTime() {
     var d = new Date();
-    return reply('지금은 ' + timeSpeech(d) + ' ' + d.getSeconds() + '초입니다.');
+    return reply('지금 시각은 ' + timeSpeech(d) + ' ' + d.getSeconds() + '초입니다.');
   }
   function doDate() {
     var d = new Date();
@@ -1491,17 +1625,38 @@
     if (me && me[1].trim()) return doSearch(me[1].trim());
 
     /* 11) small talk */
-    if (/^(안녕|하이|헬로|hi|hello|반가)/i.test(norm)) return reply('안녕하세요, ' + address() + '. J.A.R.V.I.S.입니다. 무엇을 도와드릴까요?');
-    if (/누구(세요|야|니)?$|정체가|소개해/.test(norm)) return reply('저는 브라우저에서 무료로 동작하는 음성 비서, J.A.R.V.I.S.입니다. 유료 API 없이 브라우저 내장 음성 엔진과 무료 날씨 API만 사용하고, 데이터는 이 기기에만 저장합니다.');
+    if (/^(안녕|하이|헬로|hi|hello|반가)/i.test(norm)) return reply('안녕하세요, ' + address() + '. 자비스입니다. 무엇을 도와드릴까요?');
+    if (/누구(세요|야|니)?$|정체가|소개해/.test(norm)) return reply('저는 브라우저에서 무료로 동작하는 한국어 음성 비서, 자비스입니다. 유료 API 없이 브라우저 내장 음성 엔진과 무료 날씨 API만 쓰고, 데이터는 기본적으로 이 기기에만 저장하며 설정에서 클라우드 동기화를 원하면 본인 계정으로 여러 기기에서 이어서 쓸 수 있습니다.');
     if (/고마워|고맙|감사|thank/i.test(norm)) return reply('별말씀을요, ' + address() + '. 언제든 불러 주세요.');
 
     /* 12) fallback */
     return reply('죄송합니다, ' + address() + '. 그 명령은 아직 지원하지 않습니다. "도움말"이라고 말씀하시면 사용 가능한 명령을 안내해 드리겠습니다.');
   }
 
+  function normalizeCommand(raw) {
+    var t = String(raw == null ? '' : raw)
+      .replace(/[\u200B-\u200D\uFEFF]/g, '')
+      .replace(/["'“”‘’()\[\]{}]/g, ' ')
+      .replace(/[.,?!。！？、…~〜·;]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    /* 호출어("자비스", "헤이 자비스", "hey jarvis")를 맨 앞에서 자연스럽게 제거 */
+    var wake = /^(?:(?:헤이|hey|오케이|ok)\s+)?(?:자비스|쟈비스|자비쓰|jarvis)\s*(?:야|아|님)?\s*/i;
+    var guard = 0;
+    while (t && wake.test(t) && guard++ < 3) t = t.replace(wake, '').trim();
+    return t;
+  }
+
   async function handleCommand(raw, source) {
-    var text = String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim();
-    if (!text) return;
+    var text = normalizeCommand(raw);
+    if (!text) {
+      if (String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim()) {
+        if (appState === 'speaking') stopSpeaking(false);
+        if (appState === 'listening') cancelListening();
+        reply('네, 부르셨나요? “도움말”이라고 말씀하시면 사용할 수 있는 명령을 안내해 드릴게요.');
+      }
+      return;
+    }
     var wasSpeaking = appState === 'speaking';
     if (source !== 'voice') {
       if (wasSpeaking) stopSpeaking(false);
@@ -1537,8 +1692,10 @@
     sysTts.textContent = ttsSupported ? '지원됨' : '미지원 · 텍스트만';
     sysTts.className = ttsSupported ? 'ok' : 'warn';
     var ko = koVoices().length;
-    if (ttsSupported) sysVoices.textContent = ttsVoices.length ? ('총 ' + ttsVoices.length + '개 · 한국어 ' + ko + '개') : '불러오는 중…';
-    else sysVoices.textContent = '—';
+    if (ttsSupported) {
+      sysVoices.textContent = ttsVoices.length ? ('총 ' + ttsVoices.length + '개 · 한국어 ' + ko + '개') : '불러오는 중…';
+      sysVoices.className = (ttsVoices.length && ko === 0) ? 'warn' : '';
+    } else sysVoices.textContent = '—';
     sysCity.textContent = settings.city;
     sysGeo.textContent = settings.geo ? '허용 시 우선' : '꺼짐';
     sysGeo.className = settings.geo ? '' : 'off';
@@ -1560,6 +1717,7 @@
   }
   function openSettings() {
     syncSettingsUI();
+    fillSyncInputs();
     settingsModal.hidden = false;
     document.body.classList.add('modal-open');
     setTimeout(function () { try { setNickname.focus(); } catch (_) {} }, 30);
@@ -1609,7 +1767,437 @@
   });
   btnTestVoice.addEventListener('click', function () {
     if (!ttsSupported) { toast('이 브라우저는 음성 출력을 지원하지 않습니다.'); return; }
-    speak('안녕하세요, ' + address() + '. J.A.R.V.I.S.입니다. 현재 음성 설정으로 말하고 있습니다.');
+    speak('안녕하세요, ' + address() + '. 자비스입니다. 지금 설정한 음성으로 말하고 있습니다.');
+  });
+
+  /* ---------- cloud sync (free: Google Drive Apps Script / GitHub secret Gist / link · JSON) ---------- */
+  var SYNC_DOC_FILE = 'jarvis-chan-sync.json';
+  var syncCfg = Object.assign({ appsScriptUrl: '', syncPin: '', gistToken: '', gistId: '' }, loadJSON(STORE.sync, {}));
+  ['appsScriptUrl', 'syncPin', 'gistToken', 'gistId'].forEach(function (k) { if (typeof syncCfg[k] !== 'string') syncCfg[k] = ''; });
+  var localUpdatedAt = loadText(STORE.updatedAt, '');
+  var applyingRemote = false;
+  var syncState = 'local';
+  var syncBusy = false;
+  var syncPushTimer = 0;
+
+  function saveSyncCfg() { saveJSON(STORE.sync, syncCfg); }
+  function syncMethod() {
+    if (syncCfg.appsScriptUrl) return 'apps';
+    if (syncCfg.gistToken) return 'gist';
+    return '';
+  }
+  function syncConfigured() { return !!syncMethod(); }
+
+  function touchUpdatedAt() {
+    localUpdatedAt = new Date().toISOString();
+    saveText(STORE.updatedAt, localUpdatedAt);
+  }
+  /* 동기화 대상 데이터 — 동기화 주소·PIN·토큰은 절대 포함하지 않는다 */
+  function collectSyncDoc() {
+    return {
+      app: 'jarvis-chan',
+      version: 1,
+      updatedAt: localUpdatedAt || new Date().toISOString(),
+      todos: todos.map(function (t) {
+        return { id: String(t.id || ''), text: String(t.text || ''), done: !!t.done, createdAt: Number(t.createdAt) || 0 };
+      }),
+      memo: String(memoInput.value || ''),
+      settings: {
+        nickname: String(settings.nickname || ''),
+        city: CITIES[settings.city] ? settings.city : '서울',
+        geo: !!settings.geo,
+        voiceURI: String(settings.voiceURI || ''),
+        rate: Number(settings.rate) || 1,
+        pitch: Number(settings.pitch) || 1
+      }
+    };
+  }
+  function markLocalChange() {
+    if (applyingRemote) return;
+    touchUpdatedAt();
+    scheduleAutoPush();
+  }
+  function scheduleAutoPush() {
+    if (!syncConfigured()) return;
+    clearTimeout(syncPushTimer);
+    syncPushTimer = setTimeout(function () {
+      if (!syncConfigured() || applyingRemote) return;
+      if (!navigator.onLine) { setSyncState('offline'); return; }
+      pushCloud(false);
+    }, 1500);
+  }
+  function normalizeTodos(list) {
+    if (!Array.isArray(list)) return [];
+    return list.filter(function (t) { return t && typeof t.text === 'string' && t.text.trim(); }).map(function (t) {
+      return { id: t.id ? String(t.id) : uid(), text: String(t.text).slice(0, 120), done: !!t.done, createdAt: Number(t.createdAt) || Date.now() };
+    });
+  }
+  function applyDoc(doc, opts) {
+    if (!doc || typeof doc !== 'object') return false;
+    applyingRemote = true;
+    try {
+      if (Array.isArray(doc.todos)) {
+        todos = normalizeTodos(doc.todos);
+        saveJSON(STORE.todos, todos);
+        renderTodos();
+      }
+      if (typeof doc.memo === 'string') {
+        var memo = doc.memo.slice(0, 2000);
+        saveText(STORE.memo, memo);
+        memoInput.value = memo;
+      }
+      var s = doc.settings;
+      if (s && typeof s === 'object') {
+        if (typeof s.nickname === 'string') settings.nickname = s.nickname.replace(/\s+/g, ' ').trim().slice(0, 20);
+        if (CITIES[s.city]) settings.city = s.city;
+        settings.geo = !!s.geo;
+        settings.voiceURI = typeof s.voiceURI === 'string' ? s.voiceURI : '';
+        settings.rate = clamp(Number(s.rate) || 1, 0.8, 1.5);
+        settings.pitch = clamp(Number(s.pitch) || 1, 0.5, 1.5);
+        saveJSON(STORE.settings, settings);
+      }
+      var stamp = (typeof doc.updatedAt === 'string' && doc.updatedAt) ? doc.updatedAt : '';
+      if (opts && opts.bump) stamp = new Date().toISOString();
+      if (stamp) { localUpdatedAt = stamp; saveText(STORE.updatedAt, localUpdatedAt); }
+      try { syncSettingsUI(); } catch (_) {}
+    } catch (_) { /* 잘못된 데이터가 기존 로컬 데이터를 망가뜨리지 않게 한다 */ }
+    applyingRemote = false;
+    return true;
+  }
+
+  var SYNC_PILL = { local: '이 기기 저장', syncing: '동기화 중…', synced: '동기화됨', offline: '오프라인', error: '연결 오류' };
+  var SYNC_TITLE = { local: '이 기기 저장', syncing: '동기화 중…', synced: '동기화 완료', offline: '오프라인 · 이 기기 저장 중', error: '연결 오류' };
+  var SYNC_DETAIL = {
+    local: '아직 클라우드에 연결되지 않았습니다. 이 기기에만 저장됩니다.',
+    syncing: '클라우드와 동기화하는 중입니다…',
+    synced: '동기화 완료 · 여러 기기에서 같은 할 일·메모·설정을 씁니다.',
+    offline: '오프라인 · 이 기기 저장 중. 연결되면 자동으로 동기화합니다.',
+    error: '연결 오류 · 이 기기에 저장된 데이터는 그대로 유지됩니다.'
+  };
+  function setSyncState(state, detail) {
+    if (!SYNC_PILL[state]) state = 'local';
+    syncState = state;
+    var title = SYNC_TITLE[state];
+    if (cloudPill) {
+      cloudPill.dataset.sync = state;
+      cloudPill.setAttribute('aria-label', '클라우드 동기화 상태: ' + title);
+    }
+    if (cloudPillText) cloudPillText.textContent = SYNC_PILL[state];
+    if (cloudStatus) cloudStatus.dataset.sync = state;
+    if (cloudStatusTitle) cloudStatusTitle.textContent = title;
+    if (cloudStatusText) cloudStatusText.textContent = detail || SYNC_DETAIL[state];
+    if (storageFoot) storageFoot.textContent = state === 'synced' ? '클라우드 동기화됨' : state === 'syncing' ? '동기화 중…' : state === 'offline' ? '오프라인 · 이 기기 저장' : state === 'error' ? '연결 오류 · 이 기기 저장' : '이 기기 저장';
+  }
+
+  function fetchJsonSafe(url, options, ms) {
+    var opts = Object.assign({}, options || {});
+    var ctrl = null, timer = 0;
+    try {
+      ctrl = new AbortController();
+      opts.signal = ctrl.signal;
+      timer = setTimeout(function () { try { ctrl.abort(); } catch (_) {} }, ms || 12000);
+    } catch (_) {}
+    return fetch(url, opts).then(function (res) {
+      clearTimeout(timer);
+      return res.text().then(function (txt) {
+        var json = null;
+        try { json = txt ? JSON.parse(txt) : null; } catch (_) { json = null; }
+        if (!res.ok) {
+          var e = new Error('HTTP ' + res.status);
+          e.status = res.status; e.body = json;
+          throw e;
+        }
+        if (json === null) throw new Error('bad-json');
+        return json;
+      });
+    }, function (err) { clearTimeout(timer); throw err; });
+  }
+
+  function appsScriptGet() {
+    var url = syncCfg.appsScriptUrl;
+    var sep = url.indexOf('?') === -1 ? '?' : '&';
+    var u = url + sep + 'action=get&t=' + Date.now() + (syncCfg.syncPin ? '&pin=' + encodeURIComponent(syncCfg.syncPin) : '');
+    return fetchJsonSafe(u, { method: 'GET', cache: 'no-store' }, 12000).then(function (j) {
+      if (j && j.ok === false) { var e = new Error(String(j.error || 'error')); e.code = String(j.error || 'error'); throw e; }
+      return j && j.data ? j.data : null;
+    });
+  }
+  function appsScriptSet(doc) {
+    return fetchJsonSafe(syncCfg.appsScriptUrl, {
+      method: 'POST', redirect: 'follow', cache: 'no-store',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ pin: syncCfg.syncPin || '', data: doc })
+    }, 15000).then(function (j) {
+      if (j && j.ok === false) { var e = new Error(String(j.error || 'error')); e.code = String(j.error || 'error'); throw e; }
+      return true;
+    });
+  }
+
+  function ghHeaders() {
+    return { 'Accept': 'application/vnd.github+json', 'Authorization': 'Bearer ' + syncCfg.gistToken, 'Content-Type': 'application/json' };
+  }
+  function gistGet() {
+    if (!syncCfg.gistId) return Promise.resolve(null);
+    var url = 'https://api.github.com/gists/' + encodeURIComponent(syncCfg.gistId) + '?_=' + Date.now();
+    return fetchJsonSafe(url, { method: 'GET', headers: ghHeaders(), cache: 'no-store' }, 12000).then(function (g) {
+      var files = g && g.files ? g.files : {};
+      var f = files[SYNC_DOC_FILE] || files[Object.keys(files)[0]];
+      if (!f) return null;
+      if (typeof f.content === 'string' && !f.truncated && f.content) {
+        try { return JSON.parse(f.content); } catch (_) {}
+      }
+      if (f.raw_url) {
+        return fetch(f.raw_url, { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (txt) { try { return JSON.parse(txt); } catch (_) { return null; } });
+      }
+      return null;
+    });
+  }
+  function gistSet(doc) {
+    var files = {};
+    files[SYNC_DOC_FILE] = { content: JSON.stringify(doc, null, 2) };
+    if (syncCfg.gistId) {
+      return fetchJsonSafe('https://api.github.com/gists/' + encodeURIComponent(syncCfg.gistId), {
+        method: 'PATCH', headers: ghHeaders(), body: JSON.stringify({ files: files })
+      }, 15000).then(function () { return true; });
+    }
+    return fetchJsonSafe('https://api.github.com/gists', {
+      method: 'POST', headers: ghHeaders(),
+      body: JSON.stringify({ description: '자비스 동기화 데이터 (비밀 Gist)', public: false, files: files })
+    }, 15000).then(function (g) {
+      if (g && g.id) {
+        syncCfg.gistId = g.id;
+        saveSyncCfg();
+        if (setGistId) setGistId.value = g.id;
+      }
+      return true;
+    });
+  }
+  function cloudGet() { return syncMethod() === 'apps' ? appsScriptGet() : gistGet(); }
+  function cloudSet(doc) { return syncMethod() === 'apps' ? appsScriptSet(doc) : gistSet(doc); }
+
+  function syncErrText(err) {
+    if (!navigator.onLine) return 'offline';
+    if (err && (err.name === 'AbortError' || err.name === 'TimeoutError')) return '연결 오류 · 시간이 너무 오래 걸립니다. 잠시 후 다시 시도해 주세요.';
+    if (err && err.code === 'pin') return 'PIN이 일치하지 않습니다. 설정의 동기화 PIN을 확인해 주세요.';
+    if (err && err.status === 401) return '연결 오류 · 토큰이 올바르지 않거나 권한이 없습니다.';
+    if (err && err.status === 404) return '연결 오류 · Gist를 찾을 수 없습니다. Gist ID를 확인해 주세요.';
+    if (err && err.status === 403) return '연결 오류 · 접근이 거부되었습니다. 토큰 권한과 사용량을 확인해 주세요.';
+    if (err && err.code) return '연결 오류 · 동기화 스크립트가 오류를 돌려줬습니다. 설정을 확인해 주세요.';
+    return '연결 오류 · 네트워크나 동기화 설정을 확인해 주세요.';
+  }
+  function failSync(err, manual) {
+    var msg = syncErrText(err);
+    if (msg === 'offline') setSyncState('offline');
+    else setSyncState('error', msg);
+    if (manual) toast(msg === 'offline' ? '오프라인 상태입니다. 이 기기에 저장했어요.' : msg);
+  }
+
+  function pushCloud(manual) {
+    if (!syncConfigured()) {
+      setSyncState('local');
+      if (manual) toast('먼저 클라우드 연결을 저장해 주세요. 동기화 링크나 JSON 백업도 쓸 수 있어요.');
+      return Promise.resolve(false);
+    }
+    if (syncBusy) { if (manual) toast('지금 동기화 중입니다…'); return Promise.resolve(false); }
+    if (!navigator.onLine) { failSync(null, manual); return Promise.resolve(false); }
+    syncBusy = true;
+    setSyncState('syncing');
+    var doc = collectSyncDoc();
+    doc.updatedAt = localUpdatedAt || doc.updatedAt;
+    return cloudSet(doc).then(function () {
+      syncBusy = false;
+      setSyncState('synced', '동기화 완료 · ' + fmtHM(new Date()) + ' 저장');
+      if (manual) toast('클라우드에 저장했습니다.');
+      return true;
+    }).catch(function (err) {
+      syncBusy = false;
+      failSync(err, manual);
+      return false;
+    });
+  }
+
+  function pullCloud(manual) {
+    if (!syncConfigured()) {
+      setSyncState('local');
+      if (manual) toast('먼저 클라우드 연결을 저장해 주세요. 동기화 링크나 JSON 백업도 쓸 수 있어요.');
+      return Promise.resolve(false);
+    }
+    if (syncBusy) { if (manual) toast('지금 동기화 중입니다…'); return Promise.resolve(false); }
+    if (!navigator.onLine) { failSync(null, manual); return Promise.resolve(false); }
+    syncBusy = true;
+    setSyncState('syncing');
+    return cloudGet().then(function (remote) {
+      var hasRemote = !!(remote && typeof remote === 'object' && (remote.updatedAt || Array.isArray(remote.todos) || typeof remote.memo === 'string'));
+      if (!hasRemote) {
+        syncBusy = false;
+        return pushCloud(manual);
+      }
+      var rAt = Date.parse(remote.updatedAt || '') || 0;
+      var lAt = Date.parse(localUpdatedAt || '') || 0;
+      if (rAt > lAt) {
+        applyDoc(remote);
+        syncBusy = false;
+        setSyncState('synced', '동기화 완료 · 다른 기기의 최신 데이터를 불러왔습니다 (' + fmtHM(new Date()) + ')');
+        if (manual) toast('다른 기기의 최신 데이터를 불러왔습니다.');
+        return true;
+      }
+      syncBusy = false;
+      if (rAt === lAt && !(manual)) {
+        setSyncState('synced', '동기화 완료 · 이 기기가 최신입니다 (' + fmtHM(new Date()) + ')');
+        return true;
+      }
+      return pushCloud(manual);
+    }).catch(function (err) {
+      syncBusy = false;
+      failSync(err, manual);
+      return false;
+    });
+  }
+
+  /* --- 동기화 링크 · JSON 백업 (설정 없이 기기 이동) --- */
+  function utf8ToB64(s) {
+    var bin = '';
+    try {
+      var bytes = new TextEncoder().encode(s);
+      for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    } catch (_) { bin = unescape(encodeURIComponent(s)); }
+    return btoa(bin);
+  }
+  function b64ToUtf8(b) {
+    var bin = atob(b);
+    try {
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder().decode(bytes);
+    } catch (_) { return decodeURIComponent(escape(bin)); }
+  }
+  function encodeSyncPayload(doc) {
+    return utf8ToB64(JSON.stringify(doc)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function decodeSyncPayload(p) {
+    var b = String(p || '').replace(/-/g, '+').replace(/_/g, '/');
+    while (b.length % 4) b += '=';
+    return JSON.parse(b64ToUtf8(b));
+  }
+  function importFromHash() {
+    var h = String(location.hash || '');
+    if (h.indexOf('sync=') === -1) return false;
+    var m = h.match(/(?:^#|&)sync=([^&]+)/);
+    if (!m) return false;
+    var ok = false;
+    try {
+      var doc = decodeSyncPayload(decodeURIComponent(m[1]));
+      ok = applyDoc(doc, { bump: true });
+    } catch (_) { ok = false; }
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (_) { try { location.hash = ''; } catch (__) {} }
+    if (ok) {
+      toast('동기화 링크의 데이터를 불러왔습니다.');
+      if (syncConfigured()) scheduleAutoPush();
+    } else {
+      toast('동기화 링크를 읽지 못했습니다.');
+    }
+    return true;
+  }
+  function copyText(txt) {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(txt);
+    return new Promise(function (resolve, reject) {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = txt; ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = document.execCommand('copy');
+        ta.remove();
+        if (ok) resolve(); else reject(new Error('copy-failed'));
+      } catch (e) { reject(e); }
+    });
+  }
+  function downloadBackup() {
+    var doc = collectSyncDoc();
+    var blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
+    var d = new Date();
+    var name = 'jarvis-backup-' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '-' + pad2(d.getHours()) + pad2(d.getMinutes()) + '.json';
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name; a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { try { a.remove(); } catch (_) {} try { URL.revokeObjectURL(url); } catch (_) {} }, 600);
+    toast('백업 파일을 내려받았습니다: ' + name);
+  }
+  function fillSyncInputs() {
+    setSyncUrl.value = syncCfg.appsScriptUrl || '';
+    setSyncPin.value = syncCfg.syncPin || '';
+    setGistToken.value = syncCfg.gistToken || '';
+    setGistId.value = syncCfg.gistId || '';
+  }
+
+  cloudPill.addEventListener('click', function () {
+    openSettings();
+    setTimeout(function () { try { cloudSection.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (_) {} }, 80);
+  });
+  btnSyncNow.addEventListener('click', function () { pullCloud(true); });
+  btnCopyLink.addEventListener('click', function () {
+    var link = location.href.split('#')[0] + '#sync=' + encodeSyncPayload(collectSyncDoc());
+    copyText(link).then(function () {
+      toast('동기화 링크를 복사했습니다. 다른 기기에서 열면 바로 반영됩니다.');
+    }).catch(function () {
+      toast('링크 복사에 실패했습니다. JSON 백업을 대신 내려받아 주세요.');
+    });
+  });
+  btnExportJson.addEventListener('click', downloadBackup);
+  btnImportJson.addEventListener('click', function () { try { importFile.value = ''; importFile.click(); } catch (_) {} });
+  importFile.addEventListener('change', function () {
+    var f = importFile.files && importFile.files[0];
+    if (!f) return;
+    if (f.size > 1024 * 1024) { toast('파일이 너무 큽니다. 1MB 이하의 JSON 파일을 골라 주세요.'); return; }
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var doc = JSON.parse(String(reader.result || ''));
+        if (applyDoc(doc, { bump: true })) {
+          toast('백업 파일을 불러왔습니다.');
+          if (syncConfigured()) scheduleAutoPush();
+        } else toast('백업 파일 형식을 읽지 못했습니다.');
+      } catch (_) { toast('백업 파일을 읽지 못했습니다. 자비스에서 내려받은 JSON인지 확인해 주세요.'); }
+    };
+    reader.onerror = function () { toast('파일을 읽지 못했습니다.'); };
+    reader.readAsText(f);
+  });
+  btnSaveSync.addEventListener('click', function () {
+    var url = setSyncUrl.value.trim();
+    var pin = setSyncPin.value.trim();
+    var token = setGistToken.value.trim();
+    var gid = setGistId.value.trim();
+    if (url && !/^https:\/\/script\.google\.com\/macros\/s\/[^/\s]+\/exec/i.test(url)) {
+      toast('Apps Script 주소는 https://script.google.com/macros/s/…/exec 형식이어야 합니다.');
+      return;
+    }
+    if (!url && !token) { toast('Apps Script 주소나 Gist 토큰 중 하나를 넣어 주세요.'); return; }
+    if (token && !/^(ghp_|github_pat_|gho_|ghu_|ghs_)/.test(token)) { toast('GitHub 토큰은 ghp_ 또는 github_pat_로 시작해야 합니다.'); return; }
+    if (gid && !/^[a-f0-9]{20,64}$/i.test(gid)) { toast('Gist ID 형식을 확인해 주세요.'); return; }
+    syncCfg.appsScriptUrl = url;
+    syncCfg.syncPin = pin;
+    syncCfg.gistToken = token;
+    syncCfg.gistId = gid;
+    saveSyncCfg();
+    toast(url ? 'Google Drive 동기화 연결을 저장했습니다.' : 'GitHub Gist 동기화 연결을 저장했습니다.');
+    pullCloud(true);
+  });
+  btnClearSync.addEventListener('click', function () {
+    syncCfg = { appsScriptUrl: '', syncPin: '', gistToken: '', gistId: '' };
+    saveSyncCfg();
+    fillSyncInputs();
+    clearTimeout(syncPushTimer);
+    setSyncState('local');
+    toast('클라우드 연결을 해제했습니다. 데이터는 이 기기에 그대로 남아 있습니다.');
+  });
+  window.addEventListener('online', function () {
+    if (syncConfigured()) pullCloud(false); else setSyncState('local');
+  });
+  window.addEventListener('offline', function () {
+    if (syncConfigured()) setSyncState('offline');
   });
 
   /* ---------- Arc Reactor canvas ---------- */
@@ -1840,6 +2428,17 @@
   }
   window.requestAnimationFrame(drawReactor);
 
+  /* ---------- PWA service worker ---------- */
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    if (location.protocol !== 'https:') return;
+    try {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js').catch(function () {});
+      });
+    } catch (_) {}
+  }
+
   /* ---------- init ---------- */
   function init() {
     var greet = '안녕하세요, ' + address() + '. 무엇을 도와드릴까요?';
@@ -1847,23 +2446,37 @@
     addLog('jarvis', greet);
     updateStatusCard();
     syncSettingsUI();
+    setSyncState('local');
+    importFromHash();
     if (!SR) {
       showNotice('이 브라우저는 음성 인식을 지원하지 않습니다. 아래 입력창에 명령을 입력해 주세요.', true);
     } else if (!ttsSupported) {
       showNotice('이 브라우저는 음성 출력을 지원하지 않습니다. 응답은 텍스트로 표시됩니다.', false);
     }
     if (ttsSupported) { try { window.speechSynthesis.getVoices(); } catch (_) {} }
+    if (syncConfigured()) {
+      if (!navigator.onLine) setSyncState('offline');
+      else setTimeout(function () { pullCloud(false); }, 500);
+    }
   }
 
-  /* small public hook for debugging/automation (no network) */
+  /* small public hook for debugging/automation */
   window.JARVIS = {
     run: function (text, source) { return handleCommand(text, source || 'text'); },
     getState: function () { return appState; },
     getTodos: function () { return todos.slice(); },
     getSettings: function () { return Object.assign({}, settings); },
-    getWeather: function () { return weatherData; }
+    getWeather: function () { return weatherData; },
+    getSyncDoc: function () { return collectSyncDoc(); },
+    getSyncState: function () { return syncState; },
+    syncPull: function () { return pullCloud(true); },
+    syncPush: function () { return pushCloud(true); },
+    applyDoc: function (doc, opts) { return applyDoc(doc, opts); },
+    makeLink: function () { return location.href.split('#')[0] + '#sync=' + encodeSyncPayload(collectSyncDoc()); },
+    normalize: function (t) { return normalizeCommand(t); }
   };
 
+  registerServiceWorker();
   init();
 })();
 </script>

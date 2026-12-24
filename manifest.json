@@ -1,0 +1,30 @@
+{
+  "name": "자비스 — 무료 클라우드 음성 비서",
+  "short_name": "자비스",
+  "description": "유료 API 없이 브라우저 내장 음성 엔진으로 동작하는 한국어 음성 비서. 할 일·메모·설정을 무료로 여러 기기에 동기화하고 홈 화면에 앱처럼 설치할 수 있습니다.",
+  "lang": "ko",
+  "dir": "ltr",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#030914",
+  "theme_color": "#030914",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
