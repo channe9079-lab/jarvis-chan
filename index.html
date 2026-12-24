@@ -1641,7 +1641,7 @@
       .replace(/\s+/g, ' ')
       .trim();
     /* 호출어("자비스", "헤이 자비스", "hey jarvis")를 맨 앞에서 자연스럽게 제거 */
-    var wake = /^(?:(?:헤이|hey|오케이|ok)\s+)?(?:자비스|쟈비스|자비쓰|jarvis)\s*(?:야|아|님)?\s*/i;
+    var wake = /^(?:(?:헤이|hey|오케이|ok)\s+)?(?:자비스|쟈비스|자비쓰|j\s*a\s*r\s*v\s*i\s*s|jarvis)\s*(?:야|아|님)?\s*/i;
     var guard = 0;
     while (t && wake.test(t) && guard++ < 3) t = t.replace(wake, '').trim();
     return t;
